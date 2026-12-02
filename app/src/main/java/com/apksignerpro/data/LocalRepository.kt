@@ -35,7 +35,11 @@ object LocalRepository {
         val typeAndStore = loadKeyStore(data, password, typeHint)
         val aliases = typeAndStore.second.aliases().toList().filter { typeAndStore.second.isKeyEntry(it) }
         require(aliases.isNotEmpty()) { "لا يحتوي الملف على مفتاح خاص قابل للاستخدام" }
-        val entry = KeystoreEntry(UUID.randomUUID().toString(), name, aliases, typeAndStore.first)
+        val validAliases = aliases.filter { candidate -> runCatching {
+            typeAndStore.second.getKey(candidate, password) is java.security.PrivateKey && typeAndStore.second.getCertificate(candidate) is java.security.cert.X509Certificate
+        }.getOrDefault(false) }
+        require(validAliases.isNotEmpty()) { "كلمة المرور غير صحيحة أو لا يوجد مفتاح خاص مع شهادة صالحة لهذا الملف" }
+        val entry = KeystoreEntry(UUID.randomUUID().toString(), name, validAliases, typeAndStore.first)
         val encrypted = encrypt(context, data)
         File(context.filesDir, "${entry.id}.vault").writeBytes(encrypted)
         val all = keystores(context) + entry
@@ -60,6 +64,18 @@ object LocalRepository {
         File(context.filesDir, "$id.vault").delete()
         val all = keystores(context).filterNot { it.id == id }
         prefs(context).edit().putString("keystores", JSONArray().apply { all.forEach { put(it.toJson()) } }.toString()).apply()
+    }
+
+    fun renameKeystore(context: Context, id: String, newName: String) {
+        val all = keystores(context).map { if (it.id == id) it.copy(name = newName) else it }
+        prefs(context).edit().putString("keystores", JSONArray().apply { all.forEach { put(it.toJson()) } }.toString()).apply()
+    }
+
+    fun exportKeystore(context: Context, id: String, password: CharArray): ByteArray {
+        val entry = keystores(context).firstOrNull { it.id == id } ?: error("Keystore غير موجود")
+        val bytes = decrypt(context, File(context.filesDir, "${entry.id}.vault").readBytes())
+        loadKeyStore(bytes, password, entry.type)
+        return bytes
     }
 
     fun profiles(context: Context): List<Profile> = runCatching {

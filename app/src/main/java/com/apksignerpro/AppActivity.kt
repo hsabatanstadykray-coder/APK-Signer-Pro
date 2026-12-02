@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,12 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -31,7 +34,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.core.graphics.drawable.toBitmap
+import androidx.documentfile.provider.DocumentFile
 import com.apksignerpro.data.HistoryEntry
+import com.apksignerpro.data.DeveloperConfig
 import com.apksignerpro.data.KeystoreEntry
 import com.apksignerpro.data.LocalRepository
 import com.apksignerpro.data.Profile
@@ -47,7 +53,11 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SignerTheme { SignerApp() } }
+        setContent {
+            val prefs = getSharedPreferences("local_records", 0)
+            var theme by remember { mutableStateOf(prefs.getString("theme", "dark") ?: "dark") }
+            SignerTheme(theme) { SignerApp(theme) { next -> theme = next; prefs.edit().putString("theme", next).apply() } }
+        }
     }
 }
 
@@ -59,18 +69,24 @@ private enum class Screen(val title: String) {
 private data class InstalledApp(val info: ApplicationInfo, val label: String, val version: String, val size: Long, val split: Boolean)
 
 @Composable
-private fun SignerTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF98A5FF), secondary = Color(0xFF70E1D0),
-        background = Color(0xFF090B12), surface = Color(0xFF141824), surfaceVariant = Color(0xFF202638)), content = content)
+private fun SignerTheme(themeName: String, content: @Composable () -> Unit) {
+    val isDark = when (themeName) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
+    val scheme = if (isDark) darkColorScheme(primary = Color(0xFF98A5FF), secondary = Color(0xFF70E1D0), background = Color(0xFF090B12), surface = Color(0xFF141824), surfaceVariant = Color(0xFF202638))
+        else lightColorScheme(primary = Color(0xFF4657B8), secondary = Color(0xFF006B5E), background = Color(0xFFF5F6FA), onBackground = Color(0xFF171A22), surface = Color(0xFF141824), onSurface = Color.White, surfaceVariant = Color(0xFF202638), onSurfaceVariant = Color(0xFFD0D6E2))
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SignerApp() {
+private fun SignerApp(themeName: String, onThemeChange: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(Screen.HOME) }
     var selectedFiles = remember { mutableStateListOf<File>() }
+    var batchOutputs by remember { mutableStateOf(listOf<File>()) }
+    var batchFailures by remember { mutableStateOf(listOf<File>()) }
+    var batchSucceeded by remember { mutableIntStateOf(0) }
+    var cancelBatch by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<File?>(null) }
     var signed by remember { mutableStateOf<SignResult?>(null) }
     var verified by remember { mutableStateOf<VerifyResult?>(null) }
@@ -91,7 +107,9 @@ private fun SignerApp() {
     var createPass by remember { mutableStateOf("") }; var createCn by remember { mutableStateOf("") }; var createOrg by remember { mutableStateOf("") }; var createCountry by remember { mutableStateOf("US") }
     var showProfile by remember { mutableStateOf(false) }; var profileName by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var autoSigner by remember { mutableStateOf(LocalRepository.setting(context, "auto_signer", false)) }
+    var showExportPassword by remember { mutableStateOf(false) }; var exportId by remember { mutableStateOf("") }; var exportPassword by remember { mutableStateOf("") }; var exportBytes by remember { mutableStateOf<ByteArray?>(null) }; var exportFilename by remember { mutableStateOf("keystore.p12") }
+    var renameTarget by remember { mutableStateOf("") }; var renameValue by remember { mutableStateOf("") }
+    var autoSigner by remember { mutableStateOf(LocalRepository.setting(context, "auto_signer", true)) }
     var autoVerify by remember { mutableStateOf(LocalRepository.setting(context, "auto_verify", true)) }
     var haptics by remember { mutableStateOf(LocalRepository.setting(context, "haptics", true)) }
     var installed by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
@@ -108,12 +126,14 @@ private fun SignerApp() {
     }
 
     suspend fun signFile(file: File, identityLabel: String = if (mode == "auto") "التوقيع التلقائي" else stores.firstOrNull { it.id == currentStore }?.name ?: "Keystore") : SignResult {
+        require(mode != "auto" || autoSigner) { "Auto Signer متوقف. فعّله من الإعدادات أو اختر keystore مخصصاً." }
         val engine = ApkSigningEngine(context)
         val material = if (mode == "auto") null else withContext(Dispatchers.IO) { LocalRepository.signingMaterial(context, currentStore, alias, password.toCharArray()) }
         val outDir = File(context.getExternalFilesDir(null), "Signed").apply { mkdirs() }
         val output = File(outDir, "${file.nameWithoutExtension}-signed-${System.currentTimeMillis()}.apk")
         val result = withContext(Dispatchers.IO) { engine.sign(file, output, material, v1, v2, v3) }
         if (autoVerify) check(withContext(Dispatchers.IO) { engine.verify(output).verified }) { "تم إنشاء الملف لكن فشل التحقق من التوقيع الناتج" }
+        withContext(Dispatchers.IO) { copyToSelectedTree(context, output) }
         LocalRepository.addHistory(context, HistoryEntry(UUID.randomUUID().toString(), file.name, output.name, System.currentTimeMillis(), identityLabel, true, "V1=$v1, V2=$v2, V3=$v3"))
         refreshData(); return result
     }
@@ -146,10 +166,15 @@ private fun SignerApp() {
         }
     }
     val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); message = "تم حفظ موقع المجلد" }
+        if (uri != null) { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); context.getSharedPreferences("local_records", 0).edit().putString("output_tree", uri.toString()).apply(); message = "سيُنسخ كل ناتج موقع إلى المجلد المحدد، مع الاحتفاظ بنسخة داخل مجلد التطبيق." }
+    }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val data = exportBytes
+        if (uri != null && data != null) scope.launch { runCatching { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(data) } ?: error("تعذر إنشاء ملف التصدير") } }.onSuccess { message = "تم تصدير keystore إلى الموقع المحدد" }.onFailure { message = "تعذر تصدير keystore: ${it.localizedMessage}" }; data.fill(0); exportBytes = null }
+        else { data?.fill(0); exportBytes = null }
     }
 
-    LaunchedEffect(screen) {
+    LaunchedEffect(screen, showSystem) {
         if (screen == Screen.INSTALLED && installed.isEmpty()) installed = withContext(Dispatchers.IO) {
             runCatching {
                 context.packageManager.getInstalledPackages(0).mapNotNull { p ->
@@ -178,7 +203,7 @@ private fun SignerApp() {
                         if (file == null) { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
                         else scope.launch { busy = true; message = "جارٍ توقيع ${file.name}"; runCatching { signFile(file) }.onSuccess { signed = it; message = "نجح التوقيع والتحقق" }.onFailure { message = "فشل التوقيع: ${it.localizedMessage}" }; busy = false }
                     }) }
-                    selected?.let { file -> item { ApkCard(file, onRemove = { selected = null }, onVerify = {
+                    selected?.let { file -> item { ApkCard(context, file, onRemove = { selected = null }, onVerify = {
                         scope.launch { busy = true; runCatching { withContext(Dispatchers.IO) { ApkSigningEngine(context).verify(file) } }.onSuccess { verified = it; message = if (it.verified) "توقيع صالح" else "لم يتم التحقق من توقيع صالح" }.onFailure { message = "تعذر التحقق: ${it.localizedMessage}" }; busy = false }
                     }) } }
                     item { SchemeCard(v1, v2, v3, { v1 = it }, { v2 = it }, { v3 = it }) }
@@ -195,29 +220,37 @@ private fun SignerApp() {
                     items(installed.filter { it.label.contains(appSearch, true) || it.info.packageName.contains(appSearch, true) }) { app -> InstalledRow(app, onSelect = {
                         if (app.split) message = "${app.label} يستخدم split APKs؛ لم يتم اختيار base APK ناقص."
                         else scope.launch { busy = true; runCatching { withContext(Dispatchers.IO) { File(context.cacheDir, "installed-${app.info.packageName}.apk").also { File(app.info.sourceDir).copyTo(it, true) } } }.onSuccess { selected = it; screen = Screen.HOME; message = "تم نسخ APK من ${app.label}" }.onFailure { message = "تعذر استخراج APK: ${it.localizedMessage}" }; busy = false }
+                    }, onBatch = {
+                        if (app.split) message = "${app.label} يتكون من split APKs، لذلك لم يُضف إلى دفعة APK المفردة."
+                        else scope.launch { runCatching { withContext(Dispatchers.IO) { File(context.cacheDir, "installed-${app.info.packageName}.apk").also { File(app.info.sourceDir).copyTo(it, true) } } }.onSuccess { file -> if (selectedFiles.none { it.name == file.name }) selectedFiles.add(file); screen = Screen.BATCH; message = "أضيف ${app.label} إلى الدفعة" }.onFailure { message = "تعذر نسخ التطبيق: ${it.localizedMessage}" } }
                     }) }
                 }
                 Screen.KEYSTORES -> {
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onClick = { showCreate = true }) { Icon(Icons.Rounded.Add, null); Text("إنشاء") }; OutlinedButton(onClick = { storePicker.launch(arrayOf("application/octet-stream", "application/x-pkcs12", "application/x-java-keystore")) }) { Icon(Icons.Rounded.FileOpen, null); Text("استيراد") } } }
                     if (stores.isEmpty()) item { EmptyCard("لا توجد ملفات keystore محفوظة بعد") }
-                    items(stores) { entry -> KeystoreCard(entry, onUse = { currentStore = entry.id; alias = entry.aliases.firstOrNull().orEmpty(); mode = "store"; screen = Screen.HOME }, onDelete = { confirmDelete = entry.id to entry.name }) }
+                    items(stores) { entry -> KeystoreCard(entry, onUse = { currentStore = entry.id; alias = entry.aliases.firstOrNull().orEmpty(); mode = "store"; screen = Screen.HOME }, onDelete = { confirmDelete = entry.id to entry.name }, onRename = { renameTarget = entry.id; renameValue = entry.name }, onExport = { exportId = entry.id; exportFilename = entry.name + if (entry.type == "JKS") ".jks" else ".p12"; showExportPassword = true }) }
                     item { InfoCard("أمان التخزين", "تُحفظ نسخ keystore داخل مساحة التطبيق بعد تشفيرها بمفتاح AES-GCM محفوظ في Android Keystore. كلمة المرور لا تُحفظ؛ أدخلها عند التوقيع.") }
                 }
                 Screen.BATCH -> {
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onClick = { multiplePicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) { Icon(Icons.Rounded.Add, null); Text("إضافة ملفات") }; OutlinedButton(onClick = { selectedFiles.clear() }) { Text("مسح القائمة") } } }
-                    item { Text("${selectedFiles.size} ملف • معالجة متتابعة • الناجح ${history.count { it.success }}", color = Color(0xFFADB7C9)) }
+                    item { Text("${selectedFiles.size} بانتظار المعالجة • نجح $batchSucceeded • فشل ${batchFailures.size}", color = Color(0xFFADB7C9)) }
                     items(selectedFiles.toList()) { file -> FileRow(file, onRemove = { selectedFiles.remove(file) }, onShare = null, onInstall = null) }
                     if (selectedFiles.isNotEmpty()) item {
                         Button(enabled = !busy, onClick = { scope.launch {
-                            busy = true; var ok = 0; var failed = 0
-                            selectedFiles.toList().forEachIndexed { i, file ->
+                            busy = true; cancelBatch = false; var ok = 0; val failedItems = mutableListOf<File>(); val successfulItems = mutableListOf<File>()
+                            batchOutputs = emptyList(); batchFailures = emptyList(); batchSucceeded = 0
+                            for ((i, file) in selectedFiles.toList().withIndex()) {
+                                if (cancelBatch) break
                                 progress = "جارٍ توقيع ${i + 1}/${selectedFiles.size}: ${file.name}"
-                                runCatching { signFile(file) }.onSuccess { ok++ }.onFailure { failed++; LocalRepository.addHistory(context, HistoryEntry(UUID.randomUUID().toString(), file.name, "", System.currentTimeMillis(), if (mode == "auto") "التلقائي" else alias, false, it.localizedMessage ?: "فشل التوقيع")) }
-                                message = "الانتهاء: نجح $ok • فشل $failed"
+                                runCatching { signFile(file) }.onSuccess { ok++; successfulItems.add(it.file) }.onFailure { failedItems.add(file); LocalRepository.addHistory(context, HistoryEntry(UUID.randomUUID().toString(), file.name, "", System.currentTimeMillis(), if (mode == "auto") "التلقائي" else alias, false, it.localizedMessage ?: "فشل التوقيع")) }
+                                batchSucceeded = ok; batchFailures = failedItems.toList(); batchOutputs = successfulItems.toList()
+                                message = "التقدم ${i + 1}/${selectedFiles.size}: نجح $ok • فشل ${failedItems.size}"
                             }
-                            refreshData(); progress = ""; busy = false
+                            refreshData(); progress = ""; if (cancelBatch) message = "أُلغي ما تبقى من الدفعة بعد انتهاء الملف الجاري."; busy = false
                         } }, modifier = Modifier.fillMaxWidth().height(54.dp)) { if (busy) CircularProgressIndicator(Modifier.size(18.dp)) else Icon(Icons.Rounded.Draw, null); Spacer(Modifier.width(8.dp)); Text(if (busy) progress else "وقّع المجموعة") }
                     }
+                    if (batchOutputs.isNotEmpty()) item { OutlinedButton(onClick = { shareFiles(context, batchOutputs) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Share, null); Text("مشاركة ${batchOutputs.size} ملفات ناجحة") } }
+                    if (batchFailures.isNotEmpty()) item { OutlinedButton(enabled = !busy, onClick = { selectedFiles.clear(); selectedFiles.addAll(batchFailures); message = "أصبحت الملفات الفاشلة جاهزة لإعادة المحاولة" }) { Icon(Icons.Rounded.Refresh, null); Text("إعادة محاولة الملفات الفاشلة") } }
                 }
                 Screen.PROFILES -> {
                     item { Button(onClick = { showProfile = true }) { Icon(Icons.Rounded.Add, null); Text("حفظ الإعداد الحالي كملف توقيع") } }
@@ -237,9 +270,11 @@ private fun SignerApp() {
                     item { OutlinedButton(onClick = { treePicker.launch(null) }) { Icon(Icons.Rounded.FolderOpen, null); Text("اختيار مجلد") } }
                 }
                 Screen.SETTINGS -> {
+                    item { Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(15.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("المظهر", color = Color.White); Text("الوضع الداكن أو الفاتح أو حسب النظام", color = Color(0xFF9EA7BC), fontSize = 11.sp) }; TextButton(onClick = { onThemeChange(when (themeName) { "dark" -> "light"; "light" -> "system"; else -> "dark" }) }) { Text(when (themeName) { "dark" -> "داكن"; "light" -> "فاتح"; else -> "النظام" }) } } } }
                     item { SettingSwitch("Auto Signer", "استخدام الهوية والإعداد المحددين مع تأكيد الضغط", autoSigner) { autoSigner = it; LocalRepository.setSetting(context, "auto_signer", it) } }
                     item { SettingSwitch("التحقق بعد التوقيع", "افحص الناتج فعلياً باستخدام apksig", autoVerify) { autoVerify = it; LocalRepository.setSetting(context, "auto_verify", it) } }
                     item { SettingSwitch("الاهتزاز اللمسي", "تفضيل واجهة المستخدم", haptics) { haptics = it; LocalRepository.setSetting(context, "haptics", it) } }
+                    item { OutlinedButton(onClick = { treePicker.launch(null) }) { Icon(Icons.Rounded.FolderOpen, null); Text("تحديد مجلد إخراج إضافي") } }
                     item { SettingSwitch("V1 / JAR", "توافق مع إصدارات Android الأقدم", v1) { v1 = it } }; item { SettingSwitch("V2", "مخطط توقيع Android الحديث", v2) { v2 = it } }; item { SettingSwitch("V3", "دعم تدوير مفاتيح Android", v3) { v3 = it } }
                     item { OutlinedButton(onClick = { confirmDelete = "auto" to "هوية التوقيع التلقائي" }) { Icon(Icons.Rounded.Warning, null); Text("إعادة تعيين الهوية التلقائية") } }
                     item { InfoCard("الخصوصية", "تعمل الملفات محلياً دون رفع APK أو keystore. الهوية الجديدة لا تطابق شهادة التطبيق الأصلي ولا تسمح عادةً بتحديثه.") }
@@ -253,7 +288,7 @@ private fun SignerApp() {
         }
     }
 
-    if (busy) AlertDialog(onDismissRequest = {}, title = { Text("جارٍ التنفيذ") }, text = { Column { Text(progress.ifBlank { message }); Spacer(Modifier.height(12.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) } }, confirmButton = {})
+    if (busy) AlertDialog(onDismissRequest = {}, title = { Text("جارٍ التنفيذ") }, text = { Column { Text(progress.ifBlank { message }); Spacer(Modifier.height(12.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) } }, confirmButton = { if (screen == Screen.BATCH) TextButton(onClick = { cancelBatch = true }) { Text("إلغاء بعد الملف الجاري") } })
 
     if (showImport) AlertDialog(onDismissRequest = { showImport = false; pendingStore = null }, title = { Text("استيراد Keystore") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -287,6 +322,12 @@ private fun SignerApp() {
     if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, title = { Text("حفظ ملف توقيع") }, text = { OutlinedTextField(profileName, { profileName = it }, label = { Text("اسم الملف الشخصي") }) }, confirmButton = { TextButton(onClick = {
         LocalRepository.saveProfile(context, Profile(profileName.ifBlank { "Profile ${profiles.size + 1}" }, if (mode == "auto") "auto" else currentStore, alias, v1, v2, v3)); refreshData(); showProfile = false; message = "تم حفظ الملف الشخصي"
     }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = { showProfile = false }) { Text("إلغاء") } })
+
+    if (showExportPassword) AlertDialog(onDismissRequest = { showExportPassword = false; exportPassword = "" }, title = { Text("تصدير keystore") }, text = { OutlinedTextField(exportPassword, { exportPassword = it }, label = { Text("أدخل كلمة المرور للتحقق") }, visualTransformation = PasswordVisualTransformation()) }, confirmButton = { TextButton(onClick = {
+        runCatching { LocalRepository.exportKeystore(context, exportId, exportPassword.toCharArray()) }.onSuccess { exportBytes = it; showExportPassword = false; exportPicker.launch(exportFilename) }.onFailure { message = "تعذر فتح keystore: ${it.localizedMessage}" }
+    }) { Text("متابعة") } }, dismissButton = { TextButton(onClick = { showExportPassword = false }) { Text("إلغاء") } })
+
+    if (renameTarget.isNotBlank()) AlertDialog(onDismissRequest = { renameTarget = "" }, title = { Text("إعادة تسمية keystore") }, text = { OutlinedTextField(renameValue, { renameValue = it }, label = { Text("الاسم الجديد") }) }, confirmButton = { TextButton(onClick = { LocalRepository.renameKeystore(context, renameTarget, renameValue.ifBlank { "Keystore" }); refreshData(); renameTarget = "" }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = { renameTarget = "" }) { Text("إلغاء") } })
 
     confirmDelete?.let { (id, name) -> AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text("تأكيد الحذف") }, text = { Text(if (id == "auto") "إعادة إنشاء الهوية تعني أن الملفات الموقعة لاحقاً لن تكون قابلة كتحديث للملفات الموقعة بالهوية القديمة. حذف $name؟" else "هل تريد حذف $name؟") }, confirmButton = { TextButton(onClick = {
         when (id) {
@@ -352,9 +393,13 @@ private fun SignerApp() {
     } }
 }
 
-@Composable private fun ApkCard(file: File, onRemove: () -> Unit, onVerify: () -> Unit) {
+@Composable private fun ApkCard(context: android.content.Context, file: File, onRemove: () -> Unit, onVerify: () -> Unit) {
+    val packageInfo = remember(file.absolutePath) { runCatching { context.packageManager.getPackageArchiveInfo(file.absolutePath, if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else android.content.pm.PackageManager.GET_SIGNATURES) }.getOrNull() }
+    val apkLabel = remember(packageInfo) { packageInfo?.applicationInfo?.let { it.sourceDir = file.absolutePath; it.publicSourceDir = file.absolutePath; context.packageManager.getApplicationLabel(it).toString() } }
+    val certificate = remember(packageInfo) { runCatching { val signer = if (Build.VERSION.SDK_INT >= 28) packageInfo?.signingInfo?.apkContentsSigners?.firstOrNull() else packageInfo?.signatures?.firstOrNull(); signer?.toByteArray()?.let { bytes -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(":") { b -> "%02X".format(b) } } }.getOrNull() }
+    val appIcon by produceState<android.graphics.Bitmap?>(null, packageInfo) { value = withContext(Dispatchers.IO) { runCatching { packageInfo?.applicationInfo?.let { it.loadIcon(context.packageManager).toBitmap() } }.getOrNull() } }
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) { Column(Modifier.padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Android, null, tint = Color(0xFF72DDBF)); Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(file.name, color = Color.White, fontWeight = FontWeight.SemiBold); Text("${file.length() / 1024} KB", color = Color(0xFF9EA7BC), fontSize = 12.sp) }; IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, null) } }
+        Row(verticalAlignment = Alignment.CenterVertically) { if (appIcon != null) Image(appIcon!!.asImageBitmap(), null, Modifier.size(34.dp)) else Icon(Icons.Rounded.Android, null, tint = Color(0xFF72DDBF)); Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(apkLabel ?: file.name, color = Color.White, fontWeight = FontWeight.SemiBold); Text(file.name, color = Color(0xFF9EA7BC), fontSize = 11.sp); Text("${file.length() / 1024} KB • ${packageInfo?.versionName ?: "ملف APK غير صالح أو غير قابل للقراءة"}", color = Color(0xFF9EA7BC), fontSize = 11.sp); packageInfo?.let { Text("${it.packageName} • code ${if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode}", color = Color(0xFF8793A9), fontSize = 10.sp) }; certificate?.let { Text("SHA-256: ${it.take(35)}…", color = Color(0xFF8793A9), fontSize = 10.sp) } }; IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, null) } }
         TextButton(onClick = onVerify) { Icon(Icons.Rounded.FactCheck, null); Text("تحقق من التوقيع") }
     } }
 }
@@ -372,16 +417,18 @@ private fun Modifier.weightSafe() = this.fillMaxWidth(0.33f)
     } }
 }
 
-@Composable private fun InstalledRow(app: InstalledApp, onSelect: () -> Unit) {
+@Composable private fun InstalledRow(app: InstalledApp, onSelect: () -> Unit, onBatch: () -> Unit) {
+    val context = LocalContext.current
+    val icon by produceState<android.graphics.Bitmap?>(null, app.info) { value = withContext(Dispatchers.IO) { runCatching { app.info.loadIcon(context.packageManager).toBitmap() }.getOrNull() } }
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Android, null, tint = Color(0xFF75DEBD), modifier = Modifier.size(28.dp)); Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(app.label, color = Color.White, fontWeight = FontWeight.Medium); Text(app.info.packageName, color = Color(0xFF9EA7BC), fontSize = 11.sp); Text("${app.version} • ${app.size / 1024} KB${if (app.split) " • Split" else ""}", color = Color(0xFF7F899C), fontSize = 11.sp) }; TextButton(onClick = onSelect, enabled = !app.split) { Text(if (app.split) "Split" else "اختيار") }
+        if (icon != null) Image(icon!!.asImageBitmap(), null, Modifier.size(32.dp)) else Icon(Icons.Rounded.Android, null, tint = Color(0xFF75DEBD), modifier = Modifier.size(28.dp)); Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(app.label, color = Color.White, fontWeight = FontWeight.Medium); Text(app.info.packageName, color = Color(0xFF9EA7BC), fontSize = 11.sp); Text("${app.version} • ${app.size / 1024} KB${if (app.split) " • Split" else ""}", color = Color(0xFF7F899C), fontSize = 11.sp) }; Column { TextButton(onClick = onSelect, enabled = !app.split) { Text(if (app.split) "Split" else "اختيار") }; TextButton(onClick = onBatch, enabled = !app.split) { Text("دفعة") } }
     } }
 }
 
-@Composable private fun KeystoreCard(entry: KeystoreEntry, onUse: () -> Unit, onDelete: () -> Unit) {
+@Composable private fun KeystoreCard(entry: KeystoreEntry, onUse: () -> Unit, onDelete: () -> Unit, onRename: () -> Unit, onExport: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(17.dp)) { Column(Modifier.fillMaxWidth().padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Key, null, tint = MaterialTheme.colorScheme.primary); Column(Modifier.weight(1f).padding(horizontal = 9.dp)) { Text(entry.name, color = Color.White, fontWeight = FontWeight.Bold); Text("${entry.type} • ${entry.aliases.joinToString()}", color = Color(0xFFADB7C9), fontSize = 12.sp) }; IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, "حذف", tint = Color(0xFFFF8989)) } }
-        TextButton(onClick = onUse) { Text("استخدم للتوقيع") }
+        Row { TextButton(onClick = onUse) { Text("استخدم للتوقيع") }; TextButton(onClick = onRename) { Text("إعادة تسمية") }; TextButton(onClick = onExport) { Text("تصدير") } }
     } }
 }
 
@@ -442,14 +489,6 @@ private fun Modifier.weightSafe() = this.fillMaxWidth(0.33f)
     }
 }
 
-private object DeveloperConfig {
-    const val developerName = "المطور احمد الدليمي"
-    const val email = "apksigner.support@gmail.com"
-    const val website = "https://summer-sunset-115d.ayswrysww.workers.dev/"
-    const val telegram = "https://t.me/R_T_b_A_K"
-    const val supportEmail = "apksigner.support@gmail.com"
-}
-
 @Composable private fun InfoCard(title: String, body: String, warning: Boolean = false) {
     Surface(color = if (warning) Color(0xFF392526) else Color(0xFF172029), shape = RoundedCornerShape(17.dp)) { Column(Modifier.fillMaxWidth().padding(14.dp)) { Text(title, color = if (warning) Color(0xFFFFAB9E) else Color(0xFF85E2CE), fontWeight = FontWeight.Bold); Spacer(Modifier.height(6.dp)); Text(body, color = Color(0xFFD0D6E2), fontSize = 13.sp, lineHeight = 19.sp) } }
 }
@@ -461,6 +500,21 @@ private fun shareFile(context: android.content.Context, file: File, mime: String
         val intent = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(intent, "مشاركة الملف"))
     }
+}
+private fun shareFiles(context: android.content.Context, files: List<File>) {
+    runCatching {
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) })
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/vnd.android.package-archive")
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(Intent.createChooser(intent, "مشاركة ملفات APK"))
+    }.onFailure { android.widget.Toast.makeText(context, "تعذرت مشاركة بعض الملفات", android.widget.Toast.LENGTH_SHORT).show() }
+}
+private fun copyToSelectedTree(context: android.content.Context, file: File) {
+    val raw = context.getSharedPreferences("local_records", 0).getString("output_tree", null) ?: return
+    val directory = DocumentFile.fromTreeUri(context, Uri.parse(raw)) ?: return
+    val destination = directory.createFile("application/vnd.android.package-archive", file.name) ?: error("تعذر إنشاء الناتج في المجلد المحدد")
+    context.contentResolver.openOutputStream(destination.uri, "w")?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("تعذر الكتابة إلى المجلد المحدد")
 }
 private fun installFile(context: android.content.Context, file: File) {
     runCatching {
