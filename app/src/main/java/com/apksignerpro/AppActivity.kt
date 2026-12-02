@@ -270,7 +270,7 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
     suspend fun selectInstalledSplit(app: InstalledApp) {
         busy = true
         runCatching { withContext(Dispatchers.IO) { validateSplitFiles(context, copyInstalledSet(app)) } }
-            .onSuccess { splitInputs = it; splitLabel = app.label; splitOutputs = emptyList(); selected = null; screen = Screen.HOME; message = "تم تجهيز ${it.size} أجزاء من ${app.label} للتوقيع معاً." }
+            .onSuccess { parts -> splitInputs = parts.map { it.file }; splitLabel = app.label; splitOutputs = emptyList(); selected = null; screen = Screen.HOME; message = "تم تجهيز ${parts.size} أجزاء من ${app.label} للتوقيع معاً." }
             .onFailure { message = "تعذر تجهيز مجموعة التطبيق: ${it.localizedMessage}" }
         busy = false
     }
@@ -352,10 +352,10 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
                 }
                 withContext(Dispatchers.IO) { validateSplitFiles(context, copied) }
             }.onSuccess { parts ->
-                splitInputs = parts
+                splitInputs = parts.map { it.file }
                 val first = parts.first()
-                val archive = context.packageManager.getPackageArchiveInfo(first.absolutePath, 0)
-                splitLabel = archive?.applicationInfo?.let { info -> info.sourceDir = first.absolutePath; info.publicSourceDir = first.absolutePath; context.packageManager.getApplicationLabel(info).toString() } ?: archive?.packageName ?: "APK split set"
+                val archive = context.packageManager.getPackageArchiveInfo(first.file.absolutePath, 0)
+                splitLabel = archive?.applicationInfo?.let { info -> info.sourceDir = first.file.absolutePath; info.publicSourceDir = first.file.absolutePath; context.packageManager.getApplicationLabel(info).toString() } ?: archive?.packageName ?: "APK split set"
                 splitOutputs = emptyList()
                 message = "تم فحص المجموعة: ${parts.size} ملفات لنفس التطبيق، وتتضمن base وsplit."
             }.onFailure { message = "مجموعة split غير مكتملة أو غير متوافقة: ${it.localizedMessage}" }
@@ -708,7 +708,7 @@ private fun certificateSummary(cert: com.apksignerpro.signing.CertificateDetails
     return "Subject: ${cert.subject}\nIssuer: ${cert.issuer}\nValid: ${date.format(java.util.Date(cert.validFrom))} – ${date.format(java.util.Date(cert.validUntil))}\nKey: ${cert.keyAlgorithm}\nSHA-256: ${cert.sha256}"
 }
 
-private fun validateSplitFiles(context: Context, files: List<File>): List<File> {
+private fun validateSplitFiles(context: Context, files: List<File>): List<ApkPart> {
     require(files.size >= 2) { "اختر base APK وجزء split واحداً على الأقل." }
     val parts = files.map { file ->
         require(file.isFile && file.length() > 0) { "ملف APK مفقود أو فارغ: ${file.name}" }
@@ -864,7 +864,7 @@ private fun shareFiles(context: android.content.Context, files: List<File>) {
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/vnd.android.package-archive")
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .setClipData(clipData)
+        intent.clipData = clipData
         context.startActivity(Intent.createChooser(intent, "مشاركة ملفات APK"))
     }.onFailure { android.widget.Toast.makeText(context, "تعذرت مشاركة بعض الملفات", android.widget.Toast.LENGTH_SHORT).show() }
 }
