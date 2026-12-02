@@ -1,12 +1,17 @@
 package com.apksignerpro
 
 import android.content.Intent
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.pm.PackageInstaller
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,6 +47,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -103,7 +109,7 @@ private fun SignerSplash(isEnglish: Boolean) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = .18f), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background))), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp), modifier = Modifier.padding(32.dp)) {
                 Box(Modifier.size(104.dp).scale(scale).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(30.dp)).border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .42f)), RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(54.dp))
+                    Image(painterResource(R.drawable.ic_launcher), contentDescription = "APK Signer Pro", modifier = Modifier.size(76.dp))
                 }
                 Text("APK Signer Pro", color = MaterialTheme.colorScheme.onBackground, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text(if (isEnglish) "Secure signing, right on your device" else "توقيع آمن، مباشرةً على جهازك", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .68f), fontSize = 14.sp)
@@ -130,7 +136,7 @@ private val englishText = mapOf(
     "إنشاء Keystore PKCS12" to "Create PKCS12 keystore", "اسم keystore" to "Keystore name", "كلمة المرور (6 أحرف فأكثر)" to "Password (at least 6 characters)", "الاسم الشائع" to "Common name", "المؤسسة" to "Organization", "الدولة ISO" to "Country (ISO)", "إنشاء وحفظ" to "Create and save", "إلغاء" to "Cancel", "استيراد Keystore" to "Import keystore", "اسم الملف" to "Name", "كلمة مرور keystore" to "Keystore password", "تحقق وحفظ" to "Validate and save", "حفظ ملف توقيع" to "Save signing profile", "اسم الملف الشخصي" to "Profile name", "حفظ" to "Save", "تصدير keystore" to "Export keystore", "أدخل كلمة المرور للتحقق" to "Enter password to unlock and export", "متابعة" to "Continue", "إعادة تسمية keystore" to "Rename keystore", "الاسم الجديد" to "New name", "تأكيد الحذف" to "Confirm deletion", "حذف" to "Delete", "استخدم للتوقيع" to "Use for signing", "إعادة تسمية" to "Rename", "تصدير" to "Export", "تطبيق" to "Apply", "جارٍ التنفيذ" to "Working", "إلغاء بعد الملف الجاري" to "Cancel after current file",
     "اللغة" to "Language", "العربية" to "Arabic", "الإصدار" to "Version", "الخصوصية" to "Privacy", "المطور" to "Developer", "الميزات" to "Features", "فارغ حالياً" to "Nothing here yet", "تفاصيل" to "Details", "APK Signer Pro" to "APK Signer Pro", "توقيع وإدارة محلية لملفات APK" to "On-device APK signing and management", "ملف APK غير صالح أو غير قابل للقراءة" to "Invalid or unreadable APK", "الملفات التي ستوقّع لاحقاً لن تكون قابلة كتحديث للملفات الموقعة بالهوية القديمة." to "Future APKs signed with a reset identity cannot update apps signed with the old identity.",
     "التحقق من APK" to "Verify APK", "اختر APK للتحقق" to "Choose APK to verify", "التحقق من التوقيع" to "Signature verification", "توقيع APK الآن" to "Sign APK", "التوقيع التلقائي" to "Automatic signing", "وقّع APK الآن" to "Sign APK now", "تنبيه" to "Notice", "التطبيقات المثبتة" to "Installed apps", "المطور والدعم" to "Developer and support", "إعادة تعيين الهوية التلقائية" to "Reset automatic identity", "اسم الملف الشخصي" to "Profile name", "تأكيد كلمة المرور" to "Confirm password", "إنشاء كلمة مرور قوية" to "Generate a strong password", "قوة كلمة المرور" to "Password strength", "إرفاق V4 .idsig" to "Attach V4 .idsig", "إيقاف مؤقت" to "Pause", "استئناف" to "Resume", "إلغاء بعد الملف الجاري" to "Cancel after current file", "تصدير تقرير المجموعة" to "Export batch report", "الكل" to "All", "ناجح" to "Succeeded", "فاشل" to "Failed", "ابحث في السجل" to "Search history", "ابحث في الملفات" to "Search files", "الأحدث" to "Newest", "الاسم" to "Name", "الحجم" to "Size", "تفاصيل الشهادة" to "Certificate details", "بيانات شهادة X.509" to "X.509 certificate details", "الشهادة" to "Certificate", "عرض" to "View", "إغلاق" to "Close", "إعادة تسمية APK" to "Rename APK", "قالب اسم الملف" to "Filename template", "استخدم {name} و {timestamp}" to "Use {name} and {timestamp}", "مسح الملفات المؤقتة" to "Clear temporary files", "استخدام التخزين" to "Storage usage",
-    "تستخدم الهوية التلقائية شهادة منفصلة؛ لن تحافظ على هوية توقيع تطبيق آخر." to "Automatic signing uses a separate certificate and does not preserve another app's signing identity.", "تُحفظ نسخ keystore داخل مساحة التطبيق بعد تشفيرها بمفتاح AES-GCM محفوظ في Android Keystore. كلمة المرور لا تُحفظ؛ أدخلها عند التوقيع." to "Keystore copies are encrypted at rest with an AES-GCM key from Android Keystore. Passwords are not saved; enter one when signing.", "تعمل الملفات محلياً دون رفع APK أو keystore. الهوية الجديدة لا تطابق شهادة التطبيق الأصلي ولا تسمح عادةً بتحديثه." to "Files are processed locally. A new identity differs from the original app certificate and normally cannot update that app.", "نجاح التحقق يثبت سلامة التوقيع والهوية فقط، ولا يثبت أن التطبيق آمن." to "Verification confirms signature integrity and identity only; it does not establish that an app is safe.", "اختيار تطبيق يُنسخ APK الأساسي الخاص به إلى مجلد مؤقت. تطبيقات split لا يمكن جمعها في ملف APK واحد هنا." to "Selecting an app copies its base APK to temporary storage. Split APK installations cannot be combined into one APK here."
+    "تستخدم الهوية التلقائية شهادة منفصلة؛ لن تحافظ على هوية توقيع تطبيق آخر." to "Automatic signing uses a separate certificate and does not preserve another app's signing identity.", "تُحفظ نسخ keystore داخل مساحة التطبيق بعد تشفيرها بمفتاح AES-GCM محفوظ في Android Keystore. كلمة المرور لا تُحفظ؛ أدخلها عند التوقيع." to "Keystore copies are encrypted at rest with an AES-GCM key from Android Keystore. Passwords are not saved; enter one when signing.", "تعمل الملفات محلياً دون رفع APK أو keystore. الهوية الجديدة لا تطابق شهادة التطبيق الأصلي ولا تسمح عادةً بتحديثه." to "Files are processed locally. A new identity differs from the original app certificate and normally cannot update that app.", "نجاح التحقق يثبت سلامة التوقيع والهوية فقط، ولا يثبت أن التطبيق آمن." to "Verification confirms signature integrity and identity only; it does not establish that an app is safe.", "يمكن استخراج كل أجزاء التطبيق المقسّم وتوقيعها معاً؛ اختر ملف keystore الأصلي إذا أردت الحفاظ على قابلية التحديث." to "All installed split components can be extracted and signed together. Use the original keystore to preserve update compatibility."
 )
 
 @Composable
@@ -163,6 +169,7 @@ private fun localizeDynamic(text: String): String = englishText[text] ?: when {
 }
 
 private data class InstalledApp(val info: ApplicationInfo, val label: String, val version: String, val size: Long, val split: Boolean)
+private data class ApkPart(val file: File, val packageName: String, val splitName: String?, val versionCode: Long)
 
 @Composable
 private fun SignerTheme(themeName: String, content: @Composable () -> Unit) {
@@ -179,7 +186,24 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var screen by remember { mutableStateOf(Screen.HOME) }
+    var navigationHistory by remember { mutableStateOf(emptyList<Screen>()) }
+    var lastScreen by remember { mutableStateOf(Screen.HOME) }
+    BackHandler(enabled = screen != Screen.HOME) {
+        val previous = navigationHistory.lastOrNull() ?: Screen.HOME
+        navigationHistory = navigationHistory.dropLast(1)
+        lastScreen = previous
+        screen = previous
+    }
+    LaunchedEffect(screen) {
+        if (screen != lastScreen) {
+            navigationHistory = navigationHistory + lastScreen
+            lastScreen = screen
+        }
+    }
     var selectedFiles = remember { mutableStateListOf<File>() }
+    var splitInputs by remember { mutableStateOf(emptyList<File>()) }
+    var splitLabel by remember { mutableStateOf("") }
+    var splitOutputs by remember { mutableStateOf(emptyList<File>()) }
     var batchOutputs by remember { mutableStateOf(listOf<File>()) }
     var batchFailures by remember { mutableStateOf(listOf<File>()) }
     var batchSucceeded by remember { mutableIntStateOf(0) }
@@ -231,6 +255,61 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
         }
     }
 
+    suspend fun copyInstalledSet(app: InstalledApp): List<File> = withContext(Dispatchers.IO) {
+        val sourceFiles = listOf(File(app.info.sourceDir)) + app.info.splitSourceDirs.orEmpty().map(::File)
+        require(sourceFiles.size > 1) { "هذا التطبيق لا يحتوي على split APKs." }
+        require(sourceFiles.all { it.isFile && it.canRead() }) { "تعذر قراءة أحد ملفات التطبيق المثبت." }
+        val root = File(context.cacheDir, "split-${app.info.packageName}-${System.currentTimeMillis()}").apply { mkdirs() }
+        sourceFiles.mapIndexed { index, source ->
+            val destination = File(root, if (index == 0) "base.apk" else source.name)
+            source.inputStream().buffered().use { input -> destination.outputStream().buffered().use(input::copyTo) }
+            destination
+        }
+    }
+
+    suspend fun selectInstalledSplit(app: InstalledApp) {
+        busy = true
+        runCatching { withContext(Dispatchers.IO) { validateSplitFiles(context, copyInstalledSet(app)) } }
+            .onSuccess { splitInputs = it; splitLabel = app.label; splitOutputs = emptyList(); selected = null; screen = Screen.HOME; message = "تم تجهيز ${it.size} أجزاء من ${app.label} للتوقيع معاً." }
+            .onFailure { message = "تعذر تجهيز مجموعة التطبيق: ${it.localizedMessage}" }
+        busy = false
+    }
+
+    suspend fun signSplitSet(inputs: List<File>, label: String): List<File> {
+        require(inputs.size >= 2) { "اختر ملف base وجزء split واحداً على الأقل." }
+        require(mode != "auto" || autoSigner) { "Auto Signer متوقف. فعّله من الإعدادات أو اختر keystore مخصصاً." }
+        val parts = withContext(Dispatchers.IO) { validateSplitFiles(context, inputs) }
+        val engine = ApkSigningEngine(context)
+        val material = if (mode == "auto") null else withContext(Dispatchers.IO) { LocalRepository.signingMaterial(context, currentStore, alias, password.toCharArray()) }
+        val identityName = if (mode == "auto") "التوقيع التلقائي" else stores.firstOrNull { it.id == currentStore }?.name ?: "Keystore"
+        val stamp = System.currentTimeMillis().toString()
+        val safeGroup = label.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "split-app" }
+        val signedRoot = File(context.getExternalFilesDir(null), "Signed").apply { mkdirs() }
+        val groupDir = File(signedRoot, "$safeGroup-$stamp").apply { mkdirs() }
+        val outputs = mutableListOf<File>()
+        try {
+            for ((index, part) in parts.withIndex()) {
+                progress = "توقيع جزء ${index + 1}/${parts.size}: ${part.file.name}"
+                val output = File(groupDir, part.file.name)
+                val result = withContext(Dispatchers.IO) { engine.sign(part.file, output, material, v1, v2, v3, v4) }
+                check(result.verified && (!autoVerify || withContext(Dispatchers.IO) { engine.verify(output).verified })) { "فشل التحقق من الجزء ${part.file.name}" }
+                outputs.add(output)
+            }
+        } catch (failure: Exception) {
+            withContext(Dispatchers.IO) { groupDir.deleteRecursively() }
+            throw failure
+        }
+        outputs.forEachIndexed { index, output ->
+            val relativePath = output.relativeTo(signedRoot).path
+            val part = parts[index]
+            LocalRepository.addHistory(context, HistoryEntry(UUID.randomUUID().toString(), "${label} • ${part.splitName ?: "base"}", relativePath, System.currentTimeMillis(), identityName, true, "Split set • V1=$v1, V2=$v2, V3=$v3, V4=$v4"))
+        }
+        runCatching { withContext(Dispatchers.IO) { copySplitSetToSelectedTree(context, groupDir.name, outputs) } }
+            .onFailure { message = "تم حفظ المجموعة والتحقق منها؛ تعذر نسخها للمجلد الخارجي: ${it.localizedMessage}" }
+        refreshData()
+        return outputs
+    }
+
     suspend fun signFile(file: File, identityLabel: String = if (mode == "auto") "التوقيع التلقائي" else stores.firstOrNull { it.id == currentStore }?.name ?: "Keystore") : SignResult {
         require(mode != "auto" || autoSigner) { "Auto Signer متوقف. فعّله من الإعدادات أو اختر keystore مخصصاً." }
         val engine = ApkSigningEngine(context)
@@ -261,6 +340,26 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
             uris.forEachIndexed { i, uri -> runCatching { copyUri(uri, "batch-${i + 1}.apk") }.onSuccess(imported::add) }
             selectedFiles.clear(); selectedFiles.addAll(imported); screen = Screen.BATCH
             message = "تمت إضافة ${imported.size} ملفات إلى قائمة التوقيع الجماعي"; busy = false
+        }
+    }
+    val splitPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            busy = true
+            runCatching {
+                val copied = uris.mapIndexed { index, uri ->
+                    val originalName = DocumentFile.fromSingleUri(context, uri)?.name ?: "split-$index.apk"
+                    copyUri(uri, originalName)
+                }
+                withContext(Dispatchers.IO) { validateSplitFiles(context, copied) }
+            }.onSuccess { parts ->
+                splitInputs = parts
+                val first = parts.first()
+                val archive = context.packageManager.getPackageArchiveInfo(first.absolutePath, 0)
+                splitLabel = archive?.applicationInfo?.let { info -> info.sourceDir = first.absolutePath; info.publicSourceDir = first.absolutePath; context.packageManager.getApplicationLabel(info).toString() } ?: archive?.packageName ?: "APK split set"
+                splitOutputs = emptyList()
+                message = "تم فحص المجموعة: ${parts.size} ملفات لنفس التطبيق، وتتضمن base وsplit."
+            }.onFailure { message = "مجموعة split غير مكتملة أو غير متوافقة: ${it.localizedMessage}" }
+            busy = false
         }
     }
     val storePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -324,18 +423,37 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuickAction("التطبيقات", Icons.Rounded.Apps) { screen = Screen.INSTALLED }; QuickAction("Keystores", Icons.Rounded.Key) { screen = Screen.KEYSTORES }; QuickAction("ملفاتي", Icons.Rounded.Folder) { screen = Screen.FILES } } }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuickAction("السجل", Icons.Rounded.History) { screen = Screen.HISTORY }; QuickAction("الملفات الشخصية", Icons.Rounded.Bookmarks) { screen = Screen.PROFILES }; QuickAction("توقيع جماعي", Icons.Rounded.SelectAll) { screen = Screen.BATCH } } }
                     item { QuickAction("التحقق من APK", Icons.Rounded.FactCheck) { screen = Screen.VERIFY } }
+                    item { OutlinedButton(onClick = { splitPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.SelectAll, null); Spacer(Modifier.width(8.dp)); Text("اختيار مجموعة Split APK") } }
+                    if (splitInputs.isNotEmpty()) item {
+                        SplitSetCard(splitLabel, splitInputs, enabled = !busy, onClear = { splitInputs = emptyList(); splitLabel = ""; splitOutputs = emptyList() }, onSign = {
+                            scope.launch {
+                                busy = true; message = "توقيع جميع أجزاء $splitLabel"; splitOutputs = emptyList()
+                                runCatching { signSplitSet(splitInputs, splitLabel) }.onSuccess { splitOutputs = it; message = "اكتمل توقيع المجموعة والتحقق من ${it.size} ملفات." }.onFailure { message = "فشل توقيع مجموعة split: ${it.localizedMessage}" }
+                                progress = ""; busy = false
+                            }
+                        })
+                    }
+                    if (splitOutputs.isNotEmpty()) item { SplitOutputCard(splitOutputs, enabled = !busy, onInstall = {
+                        scope.launch {
+                            busy = true
+                            runCatching { withContext(Dispatchers.IO) { installSplitSet(context, splitOutputs) } }
+                                .onSuccess { message = "تم إرسال المجموعة إلى مثبت Android؛ أكّد الطلب الظاهر على الشاشة." }
+                                .onFailure { message = "تعذر بدء تثبيت المجموعة: ${it.localizedMessage}" }
+                            busy = false
+                        }
+                    }, onShare = { shareFiles(context, splitOutputs) }) }
                     signed?.let { item { ResultCard(it, onShare = { shareFile(context, it.file) }, onInstall = { installFile(context, it.file) }) } }
                     verified?.let { item { InfoCard(if (it.verified) "APK سليم وموقّع" else "تعذر التحقق من التوقيع", "V1 ${it.v1} • V2 ${it.v2} • V3 ${it.v3} • V4 ${it.v4}\n${it.certificates.joinToString("\n") { cert -> certificateSummary(cert) }}\n${it.errors.take(2).joinToString()} ") } }
                 }
                 Screen.INSTALLED -> {
                     item { OutlinedTextField(appSearch, { appSearch = it }, Modifier.fillMaxWidth(), label = { Text("ابحث باسم التطبيق أو الحزمة") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }) }
                     item { Row(verticalAlignment = Alignment.CenterVertically) { Switch(showSystem, { showSystem = it; installed = emptyList() }); Text("عرض تطبيقات النظام", Modifier.padding(start = 8.dp)) } }
-                    item { Text("اختيار تطبيق يُنسخ APK الأساسي الخاص به إلى مجلد مؤقت. تطبيقات split لا يمكن جمعها في ملف APK واحد هنا.", color = Color(0xFFADB7C9), fontSize = 12.sp) }
+                    item { Text("يمكن استخراج التطبيق كاملاً: عند اختيار تطبيق split تُنسخ base وجميع أجزائه، ثم توقّع وتثبّت أو تشارك المجموعة معاً.", color = Color(0xFFADB7C9), fontSize = 12.sp) }
                     items(installed.filter { it.label.contains(appSearch, true) || it.info.packageName.contains(appSearch, true) }) { app -> InstalledRow(app, onSelect = {
-                        if (app.split) message = "${app.label} يستخدم split APKs؛ لم يتم اختيار base APK ناقص."
+                        if (app.split) scope.launch { selectInstalledSplit(app) }
                         else scope.launch { busy = true; runCatching { withContext(Dispatchers.IO) { File(context.cacheDir, "installed-${app.info.packageName}.apk").also { File(app.info.sourceDir).copyTo(it, true) } } }.onSuccess { selected = it; screen = Screen.HOME; message = "تم نسخ APK من ${app.label}" }.onFailure { message = "تعذر استخراج APK: ${it.localizedMessage}" }; busy = false }
                     }, onBatch = {
-                        if (app.split) message = "${app.label} يتكون من split APKs، لذلك لم يُضف إلى دفعة APK المفردة."
+                        if (app.split) scope.launch { selectInstalledSplit(app) }
                         else scope.launch { runCatching { withContext(Dispatchers.IO) { File(context.cacheDir, "installed-${app.info.packageName}.apk").also { File(app.info.sourceDir).copyTo(it, true) } } }.onSuccess { file -> if (selectedFiles.none { it.name == file.name }) selectedFiles.add(file); screen = Screen.BATCH; message = "أضيف ${app.label} إلى الدفعة" }.onFailure { message = "تعذر نسخ التطبيق: ${it.localizedMessage}" } }
                     }) }
                 }
@@ -386,15 +504,25 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
                     item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("all" to "الكل", "success" to "ناجح", "failed" to "فاشل").forEach { (key, title) -> FilterChip(historyFilter == key, { historyFilter = key }, label = { Text(title) }) } } }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { val csv = buildString { appendLine("input,output,date,identity,result"); history.forEach { appendLine("${it.input},${it.output},${it.timestamp},${it.identity},${it.success}") } }; val file = File(context.cacheDir, "signing-history.csv").apply { writeText(csv) }; shareFile(context, file, "text/csv") }) { Icon(Icons.Rounded.Share, null); Text("تصدير CSV") }; TextButton(onClick = { confirmDelete = "history" to "السجل" }) { Text("مسح السجل") } } }
                     if (history.isEmpty()) item { EmptyCard("لا توجد عمليات توقيع حتى الآن") }
-                    items(history.filter { (historyFilter == "all" || (historyFilter == "success") == it.success) && (it.input.contains(historySearch, true) || it.output.contains(historySearch, true) || it.identity.contains(historySearch, true)) }) { entry -> HistoryRow(entry, onShare = { File(context.getExternalFilesDir(null), "Signed/${entry.output}").takeIf(File::exists)?.let { shareFile(context, it) } }, onInstall = { File(context.getExternalFilesDir(null), "Signed/${entry.output}").takeIf(File::exists)?.let { installFile(context, it) } }, onDelete = { history = history.filterNot { it.id == entry.id }; context.getSharedPreferences("local_records", 0).edit().putString("history", org.json.JSONArray().apply { history.forEach { put(org.json.JSONObject().put("id", it.id).put("input", it.input).put("output", it.output).put("timestamp", it.timestamp).put("identity", it.identity).put("success", it.success).put("detail", it.detail)) } }.toString()).apply() }) }
+                    items(history.filter { (historyFilter == "all" || (historyFilter == "success") == it.success) && (it.input.contains(historySearch, true) || it.output.contains(historySearch, true) || it.identity.contains(historySearch, true)) }) { entry ->
+                        val historyFile = File(context.getExternalFilesDir(null), "Signed/${entry.output}")
+                        val splitGroupFiles = if (entry.detail.startsWith("Split set")) historyFile.parentFile?.listFiles()?.filter { it.extension.equals("apk", true) }.orEmpty() else emptyList()
+                        HistoryRow(entry, onShare = { if (splitGroupFiles.isNotEmpty()) shareFiles(context, splitGroupFiles) else historyFile.takeIf(File::exists)?.let { shareFile(context, it) } }, onInstall = {
+                            if (splitGroupFiles.isNotEmpty()) scope.launch { runCatching { withContext(Dispatchers.IO) { installSplitSet(context, splitGroupFiles) } }.onSuccess { message = "أكّد تثبيت مجموعة APK في نافذة Android." }.onFailure { message = "تعذر تثبيت المجموعة: ${it.localizedMessage}" } }
+                            else historyFile.takeIf(File::exists)?.let { installFile(context, it) }
+                        }, onDelete = { history = history.filterNot { it.id == entry.id }; context.getSharedPreferences("local_records", 0).edit().putString("history", org.json.JSONArray().apply { history.forEach { put(org.json.JSONObject().put("id", it.id).put("input", it.input).put("output", it.output).put("timestamp", it.timestamp).put("identity", it.identity).put("success", it.success).put("detail", it.detail)) } }.toString()).apply() })
+                    }
                 }
                 Screen.FILES -> {
                     item { OutlinedTextField(fileSearch, { fileSearch = it }, Modifier.fillMaxWidth(), label = { Text("ابحث في الملفات") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }) }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("date" to "الأحدث", "name" to "الاسم", "size" to "الحجم").forEach { (key, title) -> FilterChip(fileSort == key, { fileSort = key }, label = { Text(title) }) } } }
-                    val unsortedFiles = File(context.getExternalFilesDir(null), "Signed").listFiles()?.filter { it.isFile && !it.name.endsWith(".idsig") && it.name.contains(fileSearch, true) }.orEmpty()
+                    val signedRoot = File(context.getExternalFilesDir(null), "Signed")
+                    val groups = signedRoot.listFiles()?.filter { it.isDirectory && it.listFiles()?.any { child -> child.extension.equals("apk", true) } == true && it.name.contains(fileSearch, true) }.orEmpty()
+                    val unsortedFiles = signedRoot.listFiles()?.filter { it.isFile && it.extension.equals("apk", true) && it.name.contains(fileSearch, true) }.orEmpty()
                     val files = when (fileSort) { "name" -> unsortedFiles.sortedBy { it.name.lowercase() }; "size" -> unsortedFiles.sortedByDescending { it.length() }; else -> unsortedFiles.sortedByDescending { it.lastModified() } }
-                    item { Text("${files.size} signed APKs • ${(files.sumOf { it.length() } / 1024 / 1024)} MB", color = Color(0xFFADB7C9)) }
-                    if (files.isEmpty()) item { EmptyCard("ستظهر هنا ملفات APK التي تم توقيعها") }
+                    item { Text("${files.size} APK مفرد • ${groups.size} مجموعة split • ${(files.sumOf { it.length() } + groups.sumOf { group -> group.walkTopDown().filter { it.isFile }.sumOf { it.length() } }) / 1024 / 1024} MB", color = Color(0xFFADB7C9)) }
+                    groups.forEach { group -> item(key = "split-${group.absolutePath}") { SplitFolderRow(group, onDelete = { confirmDelete = group.absolutePath to group.name }, onShare = { group.listFiles()?.filter { it.extension.equals("apk", true) }?.let { shareFiles(context, it) } }, onInstall = { scope.launch { val apks = group.listFiles()?.filter { it.extension.equals("apk", true) }.orEmpty(); runCatching { withContext(Dispatchers.IO) { installSplitSet(context, apks) } }.onSuccess { message = "أكّد تثبيت المجموعة في Android." }.onFailure { message = "تعذر التثبيت: ${it.localizedMessage}" } } }) } }
+                    if (files.isEmpty() && groups.isEmpty()) item { EmptyCard("ستظهر هنا ملفات APK التي تم توقيعها") }
                     items(files) { file -> FileRow(file, onRemove = { confirmDelete = file.absolutePath to file.name }, onShare = { shareFile(context, file) }, onInstall = { installFile(context, file) }, onRename = { renameFileTarget = file; renameFileValue = file.nameWithoutExtension }) }
                     item { OutlinedButton(onClick = { treePicker.launch(null) }) { Icon(Icons.Rounded.FolderOpen, null); Text("اختيار مجلد") } }
                 }
@@ -406,8 +534,8 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
                     item { SettingSwitch("الاهتزاز اللمسي", "تفضيل واجهة المستخدم", haptics) { haptics = it; LocalRepository.setSetting(context, "haptics", it) } }
                     item { OutlinedTextField(outputTemplate, { outputTemplate = it; context.getSharedPreferences("local_records", 0).edit().putString("output_template", it).apply() }, Modifier.fillMaxWidth(), label = { Text("قالب اسم الملف") }, supportingText = { Text("استخدم {name} و {timestamp}") }) }
                     item { OutlinedButton(onClick = { treePicker.launch(null) }) { Icon(Icons.Rounded.FolderOpen, null); Text("تحديد مجلد إخراج إضافي") } }
-                    item { OutlinedButton(onClick = { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }; selected = null; selectedFiles.clear(); message = "تم مسح ملفات العمل المؤقتة." }) { Icon(Icons.Rounded.DeleteSweep, null); Text("مسح الملفات المؤقتة") } }
-                    item { val signedFolder = File(context.getExternalFilesDir(null), "Signed"); InfoCard("استخدام التخزين", "الملفات الموقعة: ${signedFolder.listFiles()?.filter { it.isFile }?.sumOf { it.length() }?.div(1024 * 1024) ?: 0} MB\nالمجلد الافتراضي: ${signedFolder.absolutePath}") }
+                    item { OutlinedButton(onClick = { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }; selected = null; selectedFiles.clear(); splitInputs = emptyList(); splitLabel = ""; message = "تم مسح ملفات العمل المؤقتة." }) { Icon(Icons.Rounded.DeleteSweep, null); Text("مسح الملفات المؤقتة") } }
+                    item { val signedFolder = File(context.getExternalFilesDir(null), "Signed"); InfoCard("استخدام التخزين", "الملفات الموقعة: ${signedFolder.walkTopDown().filter { it.isFile }.sumOf { it.length() }.div(1024 * 1024)} MB\nالمجلد الافتراضي: ${signedFolder.absolutePath}") }
                     item { SettingSwitch("V1 / JAR", "توافق مع إصدارات Android الأقدم", v1) { v1 = it; LocalRepository.setSetting(context, "scheme_v1", it) } }; item { SettingSwitch("V2", "مخطط توقيع Android الحديث", v2) { v2 = it; LocalRepository.setSetting(context, "scheme_v2", it) } }; item { SettingSwitch("V3", "دعم تدوير مفاتيح Android", v3) { v3 = it; LocalRepository.setSetting(context, "scheme_v3", it) } }; item { SettingSwitch("V4", "ينشئ ملف .idsig ويتطلب تفعيل V2 أو V3", v4) { v4 = it; LocalRepository.setSetting(context, "scheme_v4", it) } }
                     item { OutlinedButton(onClick = { confirmDelete = "auto" to "هوية التوقيع التلقائي" }) { Icon(Icons.Rounded.Warning, null); Text("إعادة تعيين الهوية التلقائية") } }
                     item { InfoCard("الخصوصية", "تعمل الملفات محلياً دون رفع APK أو keystore. الهوية الجديدة لا تطابق شهادة التطبيق الأصلي ولا تسمح عادةً بتحديثه.") }
@@ -488,7 +616,7 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
         when (id) {
                         "history" -> { LocalRepository.clearHistory(context); refreshData() }
             "auto" -> { runCatching { ApkSigningEngine(context).resetAutomaticIdentity() }; message = "تم حذف الهوية. التوقيعات الجديدة لن تكون قابلة كتحديث عن القديمة." }
-            else -> if (id.startsWith("/")) { val file = File(id); file.delete(); File(file.absolutePath + ".idsig").delete() } else LocalRepository.deleteKeystore(context, id)
+            else -> if (id.startsWith("/")) { val file = File(id); if (file.isDirectory) file.deleteRecursively() else file.delete(); File(file.absolutePath + ".idsig").delete() } else LocalRepository.deleteKeystore(context, id)
         }
         refreshData(); confirmDelete = null
     }) { Text("حذف") } }, dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("إلغاء") } }) }
@@ -580,12 +708,70 @@ private fun certificateSummary(cert: com.apksignerpro.signing.CertificateDetails
     return "Subject: ${cert.subject}\nIssuer: ${cert.issuer}\nValid: ${date.format(java.util.Date(cert.validFrom))} – ${date.format(java.util.Date(cert.validUntil))}\nKey: ${cert.keyAlgorithm}\nSHA-256: ${cert.sha256}"
 }
 
+private fun validateSplitFiles(context: Context, files: List<File>): List<File> {
+    require(files.size >= 2) { "اختر base APK وجزء split واحداً على الأقل." }
+    val parts = files.map { file ->
+        require(file.isFile && file.length() > 0) { "ملف APK مفقود أو فارغ: ${file.name}" }
+        val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+            ?: error("تعذر قراءة manifest داخل ${file.name}.")
+        ApkPart(file, info.packageName, info.splitNames?.singleOrNull(), if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong())
+    }
+    require(parts.map { it.packageName }.distinct().size == 1) { "كل الأجزاء يجب أن تنتمي إلى package name واحد." }
+    require(parts.map { it.versionCode }.distinct().size == 1) { "إصدارات APK في المجموعة غير متطابقة." }
+    val bases = parts.filter { it.splitName.isNullOrBlank() }
+    require(bases.size == 1) { "يجب أن تحتوي المجموعة على base APK واحد فقط." }
+    val splits = parts.filterNot { it.splitName.isNullOrBlank() }
+    require(splits.isNotEmpty()) { "لم يتم العثور على أجزاء split في الملفات المحددة." }
+    require(splits.mapNotNull { it.splitName }.distinct().size == splits.size) { "تحتوي المجموعة على split مكرر." }
+    return bases + splits.sortedBy { it.splitName }
+}
+
 @Composable private fun InstalledRow(app: InstalledApp, onSelect: () -> Unit, onBatch: () -> Unit) {
     val context = LocalContext.current
     val icon by produceState<android.graphics.Bitmap?>(null, app.info) { value = withContext(Dispatchers.IO) { runCatching { app.info.loadIcon(context.packageManager).toBitmap() }.getOrNull() } }
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) Image(icon!!.asImageBitmap(), null, Modifier.size(32.dp)) else Icon(Icons.Rounded.Android, null, tint = Color(0xFF75DEBD), modifier = Modifier.size(28.dp)); Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(app.label, color = Color.White, fontWeight = FontWeight.Medium); Text(app.info.packageName, color = Color(0xFF9EA7BC), fontSize = 11.sp); Text("${app.version} • ${app.size / 1024} KB${if (app.split) " • Split" else ""}", color = Color(0xFF7F899C), fontSize = 11.sp) }; Column { TextButton(onClick = onSelect, enabled = !app.split) { Text(if (app.split) "Split" else "اختيار") }; TextButton(onClick = onBatch, enabled = !app.split) { Text("دفعة") } }
+        if (icon != null) Image(icon!!.asImageBitmap(), null, Modifier.size(32.dp)) else Icon(Icons.Rounded.Android, null, tint = Color(0xFF75DEBD), modifier = Modifier.size(28.dp)); Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(app.label, color = Color.White, fontWeight = FontWeight.Medium); Text(app.info.packageName, color = Color(0xFF9EA7BC), fontSize = 11.sp); Text("${app.version} • ${app.size / 1024} KB${if (app.split) " • Split (${1 + (app.info.splitSourceDirs?.size ?: 0)} APKs)" else ""}", color = Color(0xFF7F899C), fontSize = 11.sp) }; Column { TextButton(onClick = onSelect) { Text(if (app.split) "المجموعة" else "اختيار") }; TextButton(onClick = onBatch) { Text(if (app.split) "توقيعها" else "دفعة") } }
     } }
+}
+
+@Composable private fun SplitSetCard(label: String, files: List<File>, enabled: Boolean, onClear: () -> Unit, onSign: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(19.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.ViewModule, null, tint = MaterialTheme.colorScheme.primary); Column(Modifier.weight(1f).padding(horizontal = 9.dp)) { Text("مجموعة Split APK", color = Color.White, fontWeight = FontWeight.Bold); Text("$label • ${files.size} أجزاء", color = Color(0xFFADB7C9), fontSize = 12.sp) }; IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "إزالة المجموعة") } }
+            files.forEach { file -> Text("• ${file.name}  (${file.length() / 1024} KB)", color = Color(0xFFADB7C9), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Button(onClick = onSign, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Draw, null); Spacer(Modifier.width(8.dp)); Text("وقّع جميع الأجزاء وتحقق منها") }
+        }
+    }
+}
+
+@Composable private fun SplitOutputCard(files: List<File>, enabled: Boolean, onInstall: () -> Unit, onShare: () -> Unit) {
+    Surface(color = Color(0xFF142A2A), shape = RoundedCornerShape(19.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("اكتمل توقيع المجموعة والتحقق من كل جزء", color = Color(0xFF85E2CE), fontWeight = FontWeight.Bold)
+            Text("${files.size} APKs • تحفظ معاً داخل مجلد المجموعة. يلزم تثبيتها كمجموعة واحدة.", color = Color.White, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onInstall, enabled = enabled, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.InstallMobile, null); Text("تثبيت المجموعة") }
+                OutlinedButton(onClick = onShare, enabled = enabled, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.Share, null); Text("مشاركة المجموعة") }
+            }
+        }
+    }
+}
+
+@Composable private fun SplitFolderRow(folder: File, onDelete: () -> Unit, onShare: () -> Unit, onInstall: () -> Unit) {
+    val apks = folder.listFiles()?.filter { it.extension.equals("apk", true) }.orEmpty()
+    val total = apks.sumOf { it.length() }
+    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.ViewModule, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                Text(folder.name, color = Color.White, fontWeight = FontWeight.Medium)
+                Text("Split set • ${apks.size} APKs • ${total / 1024 / 1024} MB", color = Color(0xFFADB7C9), fontSize = 11.sp)
+            }
+            IconButton(onClick = onInstall) { Icon(Icons.Rounded.InstallMobile, "تثبيت المجموعة") }
+            IconButton(onClick = onShare) { Icon(Icons.Rounded.Share, "مشاركة المجموعة") }
+            IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, "حذف المجموعة") }
+        }
+    }
 }
 
 @Composable private fun KeystoreCard(entry: KeystoreEntry, onUse: () -> Unit, onDelete: () -> Unit, onRename: () -> Unit, onExport: () -> Unit, onDetails: () -> Unit) {
@@ -634,9 +820,9 @@ private fun certificateSummary(cert: com.apksignerpro.signing.CertificateDetails
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName} (${if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode})" } }.getOrDefault("غير معروف")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(25.dp)) { Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.Security, null, tint = Color(0xFF8FA0FF), modifier = Modifier.size(54.dp)); Text("APK Signer Pro", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("توقيع وإدارة محلية لملفات APK", color = Color(0xFFBAC3D4)); Text("الإصدار $version • Android ${Build.VERSION.RELEASE}", color = Color(0xFF8E9AAF), fontSize = 12.sp)
+            Image(painterResource(R.drawable.ic_launcher), contentDescription = "APK Signer Pro", modifier = Modifier.size(64.dp)); Text("APK Signer Pro", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("توقيع وإدارة محلية لملفات APK", color = Color(0xFFBAC3D4)); Text("الإصدار $version • Android ${Build.VERSION.RELEASE}", color = Color(0xFF8E9AAF), fontSize = 12.sp)
         } }
-        InfoCard("الميزات", "توقيع APK تلقائياً أو باستخدام keystore مخصص، استيراد JKS وPKCS12، استخراج base APK للتطبيقات المثبتة، توقيع عدة ملفات بالتتابع، إنشاء ملفات توقيع، التحقق من التوقيع، سجل وملفات محلية.")
+        InfoCard("الميزات", "توقيع APK وملفات split معاً بهوية واحدة، استخراج التطبيقات المثبتة، التثبيت والمشاركة كمجموعة، استيراد JKS وPKCS12، التوقيع الجماعي، إنشاء ملفات توقيع، التحقق، السجل والملفات المحلية.")
         InfoCard("المطور", "${DeveloperConfig.developerName}\nالتوقيع يحدد هوية الموقّع وسلامة الملف ولا يثبت أن التطبيق آمن.")
         OutlinedButton(onClick = { openUrlOrEmail(context, "mailto:${DeveloperConfig.email}") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Email, null); Spacer(Modifier.width(8.dp)); Text(DeveloperConfig.email) }
         OutlinedButton(onClick = { openUrlOrEmail(context, DeveloperConfig.website) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Language, null); Spacer(Modifier.width(8.dp)); Text(DeveloperConfig.website, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -673,9 +859,12 @@ private fun shareFiles(context: android.content.Context, files: List<File>) {
     runCatching {
         val expanded = files.flatMap { file -> listOf(file) + listOf(File(file.absolutePath + ".idsig")).filter { it.isFile } }
         val uris = ArrayList(expanded.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) })
+        val clipData = android.content.ClipData.newUri(context.contentResolver, "APK split set", uris.first())
+        uris.drop(1).forEach { clipData.addItem(android.content.ClipData.Item(it)) }
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/vnd.android.package-archive")
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .setClipData(clipData)
         context.startActivity(Intent.createChooser(intent, "مشاركة ملفات APK"))
     }.onFailure { android.widget.Toast.makeText(context, "تعذرت مشاركة بعض الملفات", android.widget.Toast.LENGTH_SHORT).show() }
 }
@@ -686,6 +875,16 @@ private fun copyToSelectedTree(context: android.content.Context, file: File) {
     val destination = directory.createFile(mime, file.name) ?: error("تعذر إنشاء الناتج في المجلد المحدد")
     context.contentResolver.openOutputStream(destination.uri, "w")?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("تعذر الكتابة إلى المجلد المحدد")
 }
+private fun copySplitSetToSelectedTree(context: Context, folderName: String, files: List<File>) {
+    val raw = context.getSharedPreferences("local_records", 0).getString("output_tree", null) ?: return
+    val root = DocumentFile.fromTreeUri(context, Uri.parse(raw)) ?: error("تعذر فتح مجلد الإخراج المحدد")
+    val folder = root.createDirectory(folderName) ?: error("تعذر إنشاء مجلد لمجموعة split")
+    files.flatMap { file -> listOf(file) + listOf(File(file.absolutePath + ".idsig")).filter { it.isFile } }.forEach { file ->
+        val type = if (file.extension.equals("apk", true)) "application/vnd.android.package-archive" else "application/octet-stream"
+        val target = folder.createFile(type, file.name) ?: error("تعذر نسخ ${file.name} إلى مجلد الإخراج")
+        context.contentResolver.openOutputStream(target.uri, "w")?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("تعذرت الكتابة إلى مجلد الإخراج")
+    }
+}
 private fun installFile(context: android.content.Context, file: File) {
     runCatching {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -694,15 +893,63 @@ private fun installFile(context: android.content.Context, file: File) {
         context.startActivity(intent)
     }
 }
+
+private fun installSplitSet(context: Context, files: List<File>) {
+    val parts = validateSplitFiles(context, files)
+    val installer = context.packageManager.packageInstaller
+    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+    val sessionId = installer.createSession(params)
+    try {
+        installer.openSession(sessionId).use { session ->
+            for ((index, part) in parts.withIndex()) {
+                val name = if (part.splitName.isNullOrBlank()) "base.apk" else "split-$index-${part.splitName}.apk"
+                part.file.inputStream().buffered().use { input ->
+                    session.openWrite(name, 0, part.file.length()).use { output -> input.copyTo(output); session.fsync(output) }
+                }
+            }
+            val callback = Intent(context, ApkInstallStatusReceiver::class.java).setAction("com.apksignerpro.INSTALL_$sessionId")
+            val pending = PendingIntent.getBroadcast(context, sessionId, callback, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+            session.commit(pending.intentSender)
+        }
+    } catch (failure: Exception) {
+        runCatching { installer.abandonSession(sessionId) }
+        throw failure
+    }
+}
+
+class ApkInstallStatusReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmation = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                    else @Suppress("DEPRECATION") (intent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent)
+                confirmation?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let(context::startActivity)
+            }
+            PackageInstaller.STATUS_SUCCESS -> android.widget.Toast.makeText(context, "اكتمل تثبيت مجموعة APK", android.widget.Toast.LENGTH_LONG).show()
+            else -> {
+                val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                android.widget.Toast.makeText(context, "تعذر تثبيت المجموعة: $detail", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
 private fun shareApp(context: android.content.Context) {
     val info = context.packageManager.getApplicationInfo(context.packageName, 0)
-    if (!info.splitSourceDirs.isNullOrEmpty()) {
-        android.widget.Toast.makeText(context, "هذا التطبيق مثبت على شكل split APK؛ مشاركة ملف base فقط لن تنشئ حزمة تثبيت كاملة.", android.widget.Toast.LENGTH_LONG).show()
-    }
     runCatching {
-        val copied = File(context.cacheDir, "APKSignerPro-installed.apk")
-        File(info.sourceDir).inputStream().use { input -> copied.outputStream().use { input.copyTo(it) } }
-        shareFile(context, copied)
+        val sources = listOf(File(info.sourceDir)) + info.splitSourceDirs.orEmpty().map(::File)
+        if (sources.size > 1) {
+            val directory = File(context.cacheDir, "share-apk-signer-pro").apply { mkdirs() }
+            val copied = sources.mapIndexed { index, source ->
+                val target = File(directory, if (index == 0) "base.apk" else source.name)
+                source.inputStream().use { input -> target.outputStream().use(input::copyTo) }
+                target
+            }
+            shareFiles(context, copied)
+        } else {
+            val copied = File(context.cacheDir, "APKSignerPro-installed.apk")
+            sources.first().inputStream().use { input -> copied.outputStream().use(input::copyTo) }
+            shareFile(context, copied)
+        }
     }
 }
 private fun openUrlOrEmail(context: android.content.Context, target: String) {
