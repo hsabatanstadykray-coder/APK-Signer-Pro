@@ -37,7 +37,13 @@ class ApkSigningEngine(private val context: Context) {
             .setV1SigningEnabled(v1).setV2SigningEnabled(v2).setV3SigningEnabled(v3)
             .setV4SigningEnabled(v4)
         if (v4) signerBuilder.setV4SignatureOutputFile(idsig)
-        signerBuilder.build().sign()
+        try {
+            signerBuilder.build().sign()
+        } catch (failure: Exception) {
+            output.delete()
+            idsig.delete()
+            throw failure
+        }
         val verifier = ApkVerifier.Builder(output)
         if (v4) verifier.setV4SignatureFile(idsig)
         val verification = verifier.build().verify()

@@ -12,6 +12,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.apksignerpro.signing.CertificateDetails
 
 data class KeystoreEntry(val id: String, val name: String, val aliases: List<String>, val type: String)
 data class Profile(val name: String, val keystoreId: String, val alias: String, val v1: Boolean, val v2: Boolean, val v3: Boolean, val v4: Boolean = false)
@@ -60,6 +61,16 @@ object LocalRepository {
         return key to cert
     }
 
+    fun certificateDetails(context: Context, id: String, alias: String, password: CharArray): CertificateDetails {
+        val entry = keystores(context).firstOrNull { it.id == id } ?: error("Keystore غير موجود")
+        val data = decrypt(context, File(context.filesDir, "${entry.id}.vault").readBytes())
+        val store = loadKeyStore(data, password, entry.type).second
+        val certificate = store.getCertificate(alias) as? java.security.cert.X509Certificate ?: error("لا توجد شهادة X.509 لهذا الاسم المستعار")
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(certificate.encoded).joinToString(":") { "%02X".format(it) }
+        return CertificateDetails(certificate.subjectX500Principal.name, certificate.issuerX500Principal.name,
+            certificate.notBefore.time, certificate.notAfter.time, certificate.publicKey.algorithm, sha)
+    }
+
     fun deleteKeystore(context: Context, id: String) {
         File(context.filesDir, "$id.vault").delete()
         val all = keystores(context).filterNot { it.id == id }
@@ -103,6 +114,10 @@ object LocalRepository {
     }
 
     fun clearHistory(context: Context) { prefs(context).edit().remove("history").apply() }
+    fun renameHistoryOutput(context: Context, oldName: String, newName: String) {
+        val all = history(context).map { if (it.output == oldName) it.copy(output = newName) else it }
+        prefs(context).edit().putString("history", JSONArray().apply { all.forEach { put(it.toJson()) } }.toString()).apply()
+    }
     fun setting(context: Context, key: String, default: Boolean = false) = prefs(context).getBoolean(key, default)
     fun setSetting(context: Context, key: String, value: Boolean) { prefs(context).edit().putBoolean(key, value).apply() }
 

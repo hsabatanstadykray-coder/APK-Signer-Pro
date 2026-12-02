@@ -9,7 +9,7 @@ Native Android APK signing utility built with Kotlin, Jetpack Compose and Google
 - Installed app inventory and extraction of single/base APKs. Split installs are identified and deliberately excluded from single-APK signing.
 - Automatic RSA 3072 identity, encrypted at rest with an AES-GCM key in Android Keystore.
 - PKCS#12 creation and PKCS#12/JKS import where the Android provider supports the format. Imported keystores are encrypted at rest; passwords are requested for use and are not persisted.
-- V1, V2, V3 and V4 signing with Google's `apksig`, plus signature verification before a result is reported successful. V4 output includes and shares its `.idsig` companion.
+- V1, V2, V3 and V4 signing with Google's `apksig`, plus signature verification before a result is reported successful. V4 output includes and shares its `.idsig` companion. The verifier displays signer certificate subject, issuer, validity window, key algorithm and SHA-256 fingerprint.
 - Sequential multi-file signing, continuing past individual failures, pause/cancel between APKs, retry of failed inputs, duration and results report, and multi-file sharing of successful outputs.
 - Local persistent signing history and signing profiles.
 - APK sharing through FileProvider, package-installer handoff, optional copy to an SAF-selected output folder, and export of history as CSV.
@@ -25,8 +25,8 @@ Open in Android Studio or run `gradle :app:assembleDebug`. GitHub Actions builds
 
 ## Remaining limitations
 
-- Arabic and English static labels are available with RTL/LTR switching. Some dynamic operation messages and longer descriptions still need full English localization.
+- Arabic and English labels are available with RTL/LTR switching. A small number of dynamic operation messages and longer descriptions still need full English localization.
 - Split APK installs are detected and excluded from single-file signing. The app does not yet assemble or sign complete split sets.
-- Advanced custom filename patterns and a full split-set export workflow remain to be added.
+- Split APK sets are detected and safely refused for single-APK signing; assembling and signing full split sets is still unavailable.
 - Android's package installer may require the user to allow installs from this app. The app never installs without opening the system confirmation flow.
 - Builds are compiled in GitHub Actions. No physical-device runtime test has been performed yet.
