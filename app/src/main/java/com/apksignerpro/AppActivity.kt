@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -81,6 +83,7 @@ private fun SignerTheme(themeName: String, content: @Composable () -> Unit) {
 private fun SignerApp(themeName: String, onThemeChange: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     var screen by remember { mutableStateOf(Screen.HOME) }
     var selectedFiles = remember { mutableStateListOf<File>() }
     var batchOutputs by remember { mutableStateOf(listOf<File>()) }
@@ -100,7 +103,7 @@ private fun SignerApp(themeName: String, onThemeChange: (String) -> Unit) {
     var currentStore by remember { mutableStateOf("") }
     var alias by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var v1 by remember { mutableStateOf(true) }; var v2 by remember { mutableStateOf(true) }; var v3 by remember { mutableStateOf(true) }
+    var v1 by remember { mutableStateOf(LocalRepository.setting(context, "scheme_v1", true)) }; var v2 by remember { mutableStateOf(LocalRepository.setting(context, "scheme_v2", true)) }; var v3 by remember { mutableStateOf(LocalRepository.setting(context, "scheme_v3", true)) }
     var showImport by remember { mutableStateOf(false) }; var importName by remember { mutableStateOf("") }; var importPassword by remember { mutableStateOf("") }
     var pendingStore by remember { mutableStateOf<ByteArray?>(null) }; var pendingName by remember { mutableStateOf("") }; var pendingType by remember { mutableStateOf("PKCS12") }
     var showCreate by remember { mutableStateOf(false) }; var createName by remember { mutableStateOf("") }; var createAlias by remember { mutableStateOf("release") }
@@ -199,6 +202,7 @@ private fun SignerApp(themeName: String, onThemeChange: (String) -> Unit) {
             when (screen) {
                 Screen.HOME -> {
                     item { HeroCard(onSelect = { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }, onSign = {
+                        if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val file = selected
                         if (file == null) { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
                         else scope.launch { busy = true; message = "جارٍ توقيع ${file.name}"; runCatching { signFile(file) }.onSuccess { signed = it; message = "نجح التوقيع والتحقق" }.onFailure { message = "فشل التوقيع: ${it.localizedMessage}" }; busy = false }
@@ -206,7 +210,7 @@ private fun SignerApp(themeName: String, onThemeChange: (String) -> Unit) {
                     selected?.let { file -> item { ApkCard(context, file, onRemove = { selected = null }, onVerify = {
                         scope.launch { busy = true; runCatching { withContext(Dispatchers.IO) { ApkSigningEngine(context).verify(file) } }.onSuccess { verified = it; message = if (it.verified) "توقيع صالح" else "لم يتم التحقق من توقيع صالح" }.onFailure { message = "تعذر التحقق: ${it.localizedMessage}" }; busy = false }
                     }) } }
-                    item { SchemeCard(v1, v2, v3, { v1 = it }, { v2 = it }, { v3 = it }) }
+                    item { SchemeCard(v1, v2, v3, { v1 = it; LocalRepository.setSetting(context, "scheme_v1", it) }, { v2 = it; LocalRepository.setSetting(context, "scheme_v2", it) }, { v3 = it; LocalRepository.setSetting(context, "scheme_v3", it) }) }
                     item { IdentityCard(mode, { mode = it }, stores, currentStore, { entry -> currentStore = entry.id; alias = entry.aliases.firstOrNull().orEmpty(); mode = "store" }, alias, { alias = it }, password, { password = it }, onCreate = { showCreate = true }, onImport = { storePicker.launch(arrayOf("application/octet-stream", "application/x-pkcs12", "application/x-java-keystore")) }, profiles, onProfile = { profile -> currentStore = profile.keystoreId; alias = profile.alias; v1 = profile.v1; v2 = profile.v2; v3 = profile.v3; mode = if (profile.keystoreId == "auto") "auto" else "store"; message = "تم تطبيق الملف الشخصي ${profile.name}" }) }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuickAction("التطبيقات", Icons.Rounded.Apps) { screen = Screen.INSTALLED }; QuickAction("Keystores", Icons.Rounded.Key) { screen = Screen.KEYSTORES }; QuickAction("ملفاتي", Icons.Rounded.Folder) { screen = Screen.FILES } } }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuickAction("السجل", Icons.Rounded.History) { screen = Screen.HISTORY }; QuickAction("الملفات الشخصية", Icons.Rounded.Bookmarks) { screen = Screen.PROFILES }; QuickAction("توقيع جماعي", Icons.Rounded.SelectAll) { screen = Screen.BATCH } } }
@@ -272,10 +276,10 @@ private fun SignerApp(themeName: String, onThemeChange: (String) -> Unit) {
                 Screen.SETTINGS -> {
                     item { Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(15.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("المظهر", color = Color.White); Text("الوضع الداكن أو الفاتح أو حسب النظام", color = Color(0xFF9EA7BC), fontSize = 11.sp) }; TextButton(onClick = { onThemeChange(when (themeName) { "dark" -> "light"; "light" -> "system"; else -> "dark" }) }) { Text(when (themeName) { "dark" -> "داكن"; "light" -> "فاتح"; else -> "النظام" }) } } } }
                     item { SettingSwitch("Auto Signer", "استخدام الهوية والإعداد المحددين مع تأكيد الضغط", autoSigner) { autoSigner = it; LocalRepository.setSetting(context, "auto_signer", it) } }
-                    item { SettingSwitch("التحقق بعد التوقيع", "افحص الناتج فعلياً باستخدام apksig", autoVerify) { autoVerify = it; LocalRepository.setSetting(context, "auto_verify", it) } }
+                    item { SettingSwitch("إعادة فحص الناتج", "محرك التوقيع يتحقق دائماً قبل إعلان النجاح؛ هذا يطلب فحصاً مستقلاً إضافياً", autoVerify) { autoVerify = it; LocalRepository.setSetting(context, "auto_verify", it) } }
                     item { SettingSwitch("الاهتزاز اللمسي", "تفضيل واجهة المستخدم", haptics) { haptics = it; LocalRepository.setSetting(context, "haptics", it) } }
                     item { OutlinedButton(onClick = { treePicker.launch(null) }) { Icon(Icons.Rounded.FolderOpen, null); Text("تحديد مجلد إخراج إضافي") } }
-                    item { SettingSwitch("V1 / JAR", "توافق مع إصدارات Android الأقدم", v1) { v1 = it } }; item { SettingSwitch("V2", "مخطط توقيع Android الحديث", v2) { v2 = it } }; item { SettingSwitch("V3", "دعم تدوير مفاتيح Android", v3) { v3 = it } }
+                    item { SettingSwitch("V1 / JAR", "توافق مع إصدارات Android الأقدم", v1) { v1 = it; LocalRepository.setSetting(context, "scheme_v1", it) } }; item { SettingSwitch("V2", "مخطط توقيع Android الحديث", v2) { v2 = it; LocalRepository.setSetting(context, "scheme_v2", it) } }; item { SettingSwitch("V3", "دعم تدوير مفاتيح Android", v3) { v3 = it; LocalRepository.setSetting(context, "scheme_v3", it) } }
                     item { OutlinedButton(onClick = { confirmDelete = "auto" to "هوية التوقيع التلقائي" }) { Icon(Icons.Rounded.Warning, null); Text("إعادة تعيين الهوية التلقائية") } }
                     item { InfoCard("الخصوصية", "تعمل الملفات محلياً دون رفع APK أو keystore. الهوية الجديدة لا تطابق شهادة التطبيق الأصلي ولا تسمح عادةً بتحديثه.") }
                     item { QuickAction("إدارة keystores", Icons.Rounded.Key) { screen = Screen.KEYSTORES } }; item { QuickAction("سجل التوقيع", Icons.Rounded.History) { screen = Screen.HISTORY } }
