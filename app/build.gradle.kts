@@ -18,6 +18,18 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "META-INF/versions/**" }
+    val releaseStore = providers.environmentVariable("APP_SIGNING_KEYSTORE_PATH").orNull
+    if (releaseStore != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = providers.environmentVariable("APP_SIGNING_STORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("APP_SIGNING_KEY_ALIAS").orNull ?: "apksignerpro"
+                keyPassword = providers.environmentVariable("APP_SIGNING_KEY_PASSWORD").orNull
+            }
+        }
+    }
+    buildTypes { release { if (releaseStore != null) signingConfig = signingConfigs.getByName("release") } }
 }
 
 dependencies {

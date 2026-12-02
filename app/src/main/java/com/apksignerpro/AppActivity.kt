@@ -409,7 +409,7 @@ private fun SignerApp(themeName: String, language: String, onThemeChange: (Strin
         runCatching { withContext(Dispatchers.IO) { ApkSigningEngine(context).createPkcs12(createAlias, createCn, createOrg, createCountry, createPass.toCharArray()) } }
             .onSuccess { (bytes, _) -> runCatching { LocalRepository.saveGeneratedKeystore(context, createName.ifBlank { createAlias }, bytes, createPass.toCharArray()) }.onSuccess { entry -> refreshData(); mode = "store"; currentStore = entry.id; alias = entry.aliases.firstOrNull().orEmpty(); password = createPass; message = "تم إنشاء keystore واختياره للتوقيع"; showCreate = false }.onFailure { message = it.localizedMessage ?: "تعذر حفظ keystore" } }
             .onFailure { message = it.localizedMessage ?: "تعذر إنشاء keystore" }
-    }) { Text("إنشاء وحفظ") } }, dismissButton = { TextButton(onClick = { showCreate = false }) { Text("إلغاء") } })
+    } }) { Text("إنشاء وحفظ") } }, dismissButton = { TextButton(onClick = { showCreate = false }) { Text("إلغاء") } })
 
     if (showProfile) AlertDialog(onDismissRequest = { showProfile = false }, title = { Text("حفظ ملف توقيع") }, text = { OutlinedTextField(profileName, { profileName = it }, label = { Text("اسم الملف الشخصي") }) }, confirmButton = { TextButton(onClick = {
         LocalRepository.saveProfile(context, Profile(profileName.ifBlank { "Profile ${profiles.size + 1}" }, if (mode == "auto") "auto" else currentStore, alias, v1, v2, v3, v4)); refreshData(); showProfile = false; message = "تم حفظ الملف الشخصي"
