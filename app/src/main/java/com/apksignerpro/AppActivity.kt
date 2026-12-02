@@ -77,9 +77,10 @@ class MainActivity : ComponentActivity() {
             var theme by remember { mutableStateOf(prefs.getString("theme", "dark") ?: "dark") }
             var language by remember { mutableStateOf(prefs.getString("language", "ar") ?: "ar") }
             var showSplash by remember { mutableStateOf(true) }
+            val systemDark = isSystemInDarkTheme()
             LaunchedEffect(Unit) { delay(1200); showSplash = false }
             SideEffect {
-                val dark = when (theme) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
+                val dark = when (theme) { "light" -> false; "system" -> systemDark; else -> true }
                 val bars = if (dark) android.graphics.Color.rgb(9, 11, 18) else android.graphics.Color.rgb(245, 246, 250)
                 window.statusBarColor = bars
                 window.navigationBarColor = bars
