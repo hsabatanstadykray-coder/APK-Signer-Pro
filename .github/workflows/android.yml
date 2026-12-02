@@ -39,7 +39,7 @@ jobs:
         with:
           tag_name: latest
           name: Latest APK
-          body: "APK Signer Pro Android build. Install the APK attached below."
+          body: "APK Signer Pro 1.3.0. Includes a themed animated splash screen and direct developer contact links. Install the APK attached below."
           prerelease: true
           make_latest: false
           overwrite_files: true

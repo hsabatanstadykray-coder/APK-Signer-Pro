@@ -14,6 +14,8 @@ Native Android APK signing utility built with Kotlin, Jetpack Compose and Google
 - Local persistent signing history and signing profiles.
 - APK sharing through FileProvider, package-installer handoff, optional copy to an SAF-selected output folder, and export of history as CSV.
 - Dark, light and system appearance modes, settings, developer contact links, support and dynamic About version.
+- Branded Compose splash screen with an animated loading indicator, matching the current app theme.
+- Developer email and website are explicit interactive actions in Settings and About. Destinations are centralized in `DeveloperConfig.kt`.
 
 All signing and verification is local. APKs, private keys and passwords are not uploaded.
 
@@ -21,12 +23,11 @@ Automatic signing uses this app's own signing certificate. The resulting APK nor
 
 ## Build
 
-Open in Android Studio or run `gradle :app:assembleDebug`. GitHub Actions builds and attaches `app-debug.apk` to the `latest` prerelease.
+Open in Android Studio or run `gradle :app:assembleDebug`. GitHub Actions builds, verifies and attaches the release APK to the `latest` prerelease.
 
 ## Remaining limitations
 
 - Arabic and English labels are available with RTL/LTR switching. A small number of dynamic operation messages and longer descriptions still need full English localization.
-- Split APK installs are detected and excluded from single-file signing. The app does not yet assemble or sign complete split sets.
 - Split APK sets are detected and safely refused for single-APK signing; assembling and signing full split sets is still unavailable.
 - Android's package installer may require the user to allow installs from this app. The app never installs without opening the system confirmation flow.
 - Builds are compiled in GitHub Actions. No physical-device runtime test has been performed yet.

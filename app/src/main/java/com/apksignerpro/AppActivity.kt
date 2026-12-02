@@ -12,6 +12,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,10 +23,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -59,12 +69,46 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val initialDark = (getSharedPreferences("local_records", 0).getString("theme", "dark") ?: "dark") != "light"
+        window.statusBarColor = if (initialDark) android.graphics.Color.rgb(9, 11, 18) else android.graphics.Color.rgb(245, 246, 250)
+        window.navigationBarColor = window.statusBarColor
         setContent {
             val prefs = getSharedPreferences("local_records", 0)
             var theme by remember { mutableStateOf(prefs.getString("theme", "dark") ?: "dark") }
             var language by remember { mutableStateOf(prefs.getString("language", "ar") ?: "ar") }
+            var showSplash by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) { delay(1200); showSplash = false }
+            SideEffect {
+                val dark = when (theme) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
+                val bars = if (dark) android.graphics.Color.rgb(9, 11, 18) else android.graphics.Color.rgb(245, 246, 250)
+                window.statusBarColor = bars
+                window.navigationBarColor = bars
+                if (Build.VERSION.SDK_INT >= 26) window.decorView.systemUiVisibility = if (dark) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
             CompositionLocalProvider(LocalEnglish provides (language == "en"), LocalLayoutDirection provides if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl) {
-                SignerTheme(theme) { SignerApp(theme, language, { next -> theme = next; prefs.edit().putString("theme", next).apply() }, { next -> language = next; prefs.edit().putString("language", next).apply() }) }
+                SignerTheme(theme) {
+                    if (showSplash) SignerSplash(language == "en") else SignerApp(theme, language, { next -> theme = next; prefs.edit().putString("theme", next).apply() }, { next -> language = next; prefs.edit().putString("language", next).apply() })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignerSplash(isEnglish: Boolean) {
+    val pulse = rememberInfiniteTransition(label = "splash-pulse")
+    val scale by pulse.animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "logo-pulse")
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = .18f), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background))), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp), modifier = Modifier.padding(32.dp)) {
+                Box(Modifier.size(104.dp).scale(scale).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(30.dp)).border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .42f)), RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(54.dp))
+                }
+                Text("APK Signer Pro", color = MaterialTheme.colorScheme.onBackground, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text(if (isEnglish) "Secure signing, right on your device" else "توقيع آمن، مباشرةً على جهازك", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .68f), fontSize = 14.sp)
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(Modifier.width(156.dp), color = MaterialTheme.colorScheme.secondary, trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                Text(if (isEnglish) "Preparing your workspace…" else "جارٍ تجهيز مساحة العمل…", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .56f), fontSize = 12.sp)
             }
         }
     }
@@ -592,8 +636,9 @@ private fun certificateSummary(cert: com.apksignerpro.signing.CertificateDetails
             Icon(Icons.Rounded.Security, null, tint = Color(0xFF8FA0FF), modifier = Modifier.size(54.dp)); Text("APK Signer Pro", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("توقيع وإدارة محلية لملفات APK", color = Color(0xFFBAC3D4)); Text("الإصدار $version • Android ${Build.VERSION.RELEASE}", color = Color(0xFF8E9AAF), fontSize = 12.sp)
         } }
         InfoCard("الميزات", "توقيع APK تلقائياً أو باستخدام keystore مخصص، استيراد JKS وPKCS12، استخراج base APK للتطبيقات المثبتة، توقيع عدة ملفات بالتتابع، إنشاء ملفات توقيع، التحقق من التوقيع، سجل وملفات محلية.")
-        InfoCard("المطور", "${DeveloperConfig.developerName}\n${DeveloperConfig.email}\n${DeveloperConfig.website}\n\nالتوقيع يحدد هوية الموقّع وسلامة الملف ولا يثبت أن التطبيق آمن.")
-        OutlinedButton(onClick = { openUrlOrEmail(context, "mailto:${DeveloperConfig.email}") }, modifier = Modifier.fillMaxWidth()) { Text("مراسلة المطور") }
+        InfoCard("المطور", "${DeveloperConfig.developerName}\nالتوقيع يحدد هوية الموقّع وسلامة الملف ولا يثبت أن التطبيق آمن.")
+        OutlinedButton(onClick = { openUrlOrEmail(context, "mailto:${DeveloperConfig.email}") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Email, null); Spacer(Modifier.width(8.dp)); Text(DeveloperConfig.email) }
+        OutlinedButton(onClick = { openUrlOrEmail(context, DeveloperConfig.website) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Language, null); Spacer(Modifier.width(8.dp)); Text(DeveloperConfig.website, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         OutlinedButton(onClick = onSupport, modifier = Modifier.fillMaxWidth()) { Text("الدعم الفني") }
         Button(onClick = onShare, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Share, null); Text("مشاركة التطبيق") }
     }
