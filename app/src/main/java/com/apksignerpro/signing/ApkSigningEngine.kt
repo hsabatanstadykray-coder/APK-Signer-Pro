@@ -29,7 +29,7 @@ class ApkSigningEngine(private val context: Context) {
              v1: Boolean = true, v2: Boolean = true, v3: Boolean = true, v4: Boolean = false): SignResult {
         require(input.isFile && input.length() > 0) { "الملف غير موجود أو فارغ" }
         if (Build.VERSION.SDK_INT >= 26) {
-            val splitName = runCatching { context.packageManager.getPackageArchiveInfo(input.absolutePath, 0)?.applicationInfo?.splitName }.getOrNull()
+            val splitName: String? = runCatching { context.packageManager.getPackageArchiveInfo(input.absolutePath, 0)?.splitName }.getOrNull()
             require(splitName.isNullOrBlank()) { "هذا ملف split APK منفرد. اختر مجموعة split كاملة أو ملف universal APK؛ لن يتم إنشاء ناتج ناقص." }
         }
         require(v1 || v2 || v3) { "فعّل مخطط توقيع واحداً على الأقل" }
