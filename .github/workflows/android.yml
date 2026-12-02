@@ -8,11 +8,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      APP_SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/apk-signer-pro-release.p12
-      APP_SIGNING_STORE_PASSWORD: ${{ secrets.APK_SIGNING_STORE_PASSWORD }}
-      APP_SIGNING_KEY_PASSWORD: ${{ secrets.APK_SIGNING_STORE_PASSWORD }}
-      APP_SIGNING_KEY_ALIAS: apksignerpro
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -27,9 +22,15 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Restore private release key
         env:
+          APP_SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/apk-signer-pro-release.p12
           APK_SIGNING_KEYSTORE_B64: ${{ secrets.APK_SIGNING_KEYSTORE_B64 }}
         run: printf '%s' "$APK_SIGNING_KEYSTORE_B64" | base64 --decode > "$APP_SIGNING_KEYSTORE_PATH"
       - name: Build and verify release APK
+        env:
+          APP_SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/apk-signer-pro-release.p12
+          APP_SIGNING_STORE_PASSWORD: ${{ secrets.APK_SIGNING_STORE_PASSWORD }}
+          APP_SIGNING_KEY_PASSWORD: ${{ secrets.APK_SIGNING_STORE_PASSWORD }}
+          APP_SIGNING_KEY_ALIAS: apksignerpro
         run: |
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
