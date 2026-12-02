@@ -24,13 +24,15 @@ class ApkSigningEngine(private val context: Context) {
     private val identityFile = File(context.filesDir, "identity.enc")
     private val storeAlias = "apk_signer_pro_identity_key"
 
-    fun sign(input: File, output: File): SignResult {
+    fun sign(input: File, output: File, identityOverride: Pair<java.security.PrivateKey, java.security.cert.X509Certificate>? = null,
+             v1: Boolean = true, v2: Boolean = true, v3: Boolean = true): SignResult {
         require(input.isFile && input.length() > 0) { "الملف غير موجود أو فارغ" }
-        val identity = loadOrCreateIdentity()
+        require(v1 || v2 || v3) { "فعّل مخطط توقيع واحداً على الأقل" }
+        val identity = identityOverride ?: loadOrCreateIdentity()
         val signer = ApkSigner.SignerConfig.Builder("APKSignerPro", identity.first, listOf(identity.second)).build()
         ApkSigner.Builder(listOf(signer))
             .setInputApk(input).setOutputApk(output)
-            .setV1SigningEnabled(true).setV2SigningEnabled(true).setV3SigningEnabled(true)
+            .setV1SigningEnabled(v1).setV2SigningEnabled(v2).setV3SigningEnabled(v3)
             .setV4SigningEnabled(false).build().sign()
         val verification = ApkVerifier.Builder(output).build().verify()
         if (!verification.isVerified) {
@@ -39,6 +41,33 @@ class ApkSigningEngine(private val context: Context) {
         }
         return SignResult(output, verification.isVerified, verification.isVerifiedUsingV1Scheme,
             verification.isVerifiedUsingV2Scheme, verification.isVerifiedUsingV3Scheme)
+    }
+
+    fun createPkcs12(name: String, commonName: String, organization: String, country: String, password: CharArray): Pair<ByteArray, String> {
+        require(password.size >= 6) { "استخدم كلمة مرور من 6 أحرف على الأقل" }
+        val alias = name.trim().lowercase().replace(Regex("[^a-z0-9_-]"), "_").ifBlank { "signing_key" }
+        val pairGenerator = KeyPairGenerator.getInstance("RSA")
+        pairGenerator.initialize(3072, SecureRandom())
+        val pair = pairGenerator.generateKeyPair()
+        val now = System.currentTimeMillis()
+        val safeCountry = country.uppercase().filter { it in 'A'..'Z' }.take(2).ifBlank { "US" }
+        val safeCn = commonName.ifBlank { "APK Signer" }.replace(",", " ")
+        val safeOrg = organization.ifBlank { "Personal" }.replace(",", " ")
+        val subject = X500Name("CN=$safeCn, O=$safeOrg, C=$safeCountry")
+        val builder = JcaX509v3CertificateBuilder(subject, BigInteger(160, SecureRandom()), Date(now - 60_000),
+            Date(now + 3650L * 86_400_000), subject, pair.public)
+        val certificateHolder = builder.build(JcaContentSignerBuilder("SHA256withRSA").build(pair.private))
+        val cert = JcaX509CertificateConverter().getCertificate(certificateHolder)
+        cert.verify(pair.public)
+        val store = KeyStore.getInstance("PKCS12").apply { load(null, password); setKeyEntry(alias, pair.private, password, arrayOf(cert)) }
+        val bytes = java.io.ByteArrayOutputStream().use { store.store(it, password); it.toByteArray() }
+        return bytes to alias
+    }
+
+    fun resetAutomaticIdentity() {
+        identityFile.delete()
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (store.containsAlias(storeAlias)) store.deleteEntry(storeAlias)
     }
 
     fun verify(file: File): VerifyResult {
