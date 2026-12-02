@@ -25,22 +25,30 @@ class ApkSigningEngine(private val context: Context) {
     private val storeAlias = "apk_signer_pro_identity_key"
 
     fun sign(input: File, output: File, identityOverride: Pair<java.security.PrivateKey, java.security.cert.X509Certificate>? = null,
-             v1: Boolean = true, v2: Boolean = true, v3: Boolean = true): SignResult {
+             v1: Boolean = true, v2: Boolean = true, v3: Boolean = true, v4: Boolean = false): SignResult {
         require(input.isFile && input.length() > 0) { "الملف غير موجود أو فارغ" }
         require(v1 || v2 || v3) { "فعّل مخطط توقيع واحداً على الأقل" }
+        require(!v4 || v2 || v3) { "يتطلب V4 تفعيل V2 أو V3" }
         val identity = identityOverride ?: loadOrCreateIdentity()
         val signer = ApkSigner.SignerConfig.Builder("APKSignerPro", identity.first, listOf(identity.second)).build()
-        ApkSigner.Builder(listOf(signer))
+        val idsig = File(output.absolutePath + ".idsig")
+        val signerBuilder = ApkSigner.Builder(listOf(signer))
             .setInputApk(input).setOutputApk(output)
             .setV1SigningEnabled(v1).setV2SigningEnabled(v2).setV3SigningEnabled(v3)
-            .setV4SigningEnabled(false).build().sign()
-        val verification = ApkVerifier.Builder(output).build().verify()
+            .setV4SigningEnabled(v4)
+        if (v4) signerBuilder.setV4SignatureOutputFile(idsig)
+        signerBuilder.build().sign()
+        val verifier = ApkVerifier.Builder(output)
+        if (v4) verifier.setV4SignatureFile(idsig)
+        val verification = verifier.build().verify()
         if (!verification.isVerified) {
             output.delete()
+            idsig.delete()
             throw IllegalStateException("فشل التحقق من التوقيع الناتج")
         }
         return SignResult(output, verification.isVerified, verification.isVerifiedUsingV1Scheme,
-            verification.isVerifiedUsingV2Scheme, verification.isVerifiedUsingV3Scheme)
+            verification.isVerifiedUsingV2Scheme, verification.isVerifiedUsingV3Scheme, verification.isVerifiedUsingV4Scheme,
+            idsig.takeIf { v4 }, verification.signerCertificates.map(::certificateDetails))
     }
 
     fun createPkcs12(name: String, commonName: String, organization: String, country: String, password: CharArray): Pair<ByteArray, String> {
@@ -71,10 +79,18 @@ class ApkSigningEngine(private val context: Context) {
     }
 
     fun verify(file: File): VerifyResult {
-        val result = ApkVerifier.Builder(file).build().verify()
+        val idsig = File(file.absolutePath + ".idsig")
+        val verifier = ApkVerifier.Builder(file)
+        if (idsig.isFile) verifier.setV4SignatureFile(idsig)
+        val result = verifier.build().verify()
         return VerifyResult(result.isVerified, result.isVerifiedUsingV1Scheme,
-            result.isVerifiedUsingV2Scheme, result.isVerifiedUsingV3Scheme,
-            result.errors.map { it.toString() })
+            result.isVerifiedUsingV2Scheme, result.isVerifiedUsingV3Scheme, result.isVerifiedUsingV4Scheme,
+            result.errors.map { it.toString() }, result.signerCertificates.map(::certificateDetails))
+    }
+
+    private fun certificateDetails(cert: java.security.cert.X509Certificate): CertificateDetails {
+        val fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(":") { "%02X".format(it) }
+        return CertificateDetails(cert.subjectX500Principal.name, cert.issuerX500Principal.name, cert.notBefore.time, cert.notAfter.time, cert.publicKey.algorithm, fingerprint)
     }
 
     private fun loadOrCreateIdentity(): Pair<java.security.PrivateKey, java.security.cert.X509Certificate> {
@@ -131,5 +147,6 @@ class ApkSigningEngine(private val context: Context) {
     }
 }
 
-data class SignResult(val file: File, val verified: Boolean, val v1: Boolean, val v2: Boolean, val v3: Boolean)
-data class VerifyResult(val verified: Boolean, val v1: Boolean, val v2: Boolean, val v3: Boolean, val errors: List<String>)
+data class CertificateDetails(val subject: String, val issuer: String, val validFrom: Long, val validUntil: Long, val keyAlgorithm: String, val sha256: String)
+data class SignResult(val file: File, val verified: Boolean, val v1: Boolean, val v2: Boolean, val v3: Boolean, val v4: Boolean, val idsigFile: File?, val certificates: List<CertificateDetails>)
+data class VerifyResult(val verified: Boolean, val v1: Boolean, val v2: Boolean, val v3: Boolean, val v4: Boolean, val errors: List<String>, val certificates: List<CertificateDetails>)

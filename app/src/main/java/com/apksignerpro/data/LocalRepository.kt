@@ -14,7 +14,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 
 data class KeystoreEntry(val id: String, val name: String, val aliases: List<String>, val type: String)
-data class Profile(val name: String, val keystoreId: String, val alias: String, val v1: Boolean, val v2: Boolean, val v3: Boolean)
+data class Profile(val name: String, val keystoreId: String, val alias: String, val v1: Boolean, val v2: Boolean, val v3: Boolean, val v4: Boolean = false)
 data class HistoryEntry(val id: String, val input: String, val output: String, val timestamp: Long, val identity: String, val success: Boolean, val detail: String)
 
 object LocalRepository {
@@ -81,7 +81,7 @@ object LocalRepository {
     fun profiles(context: Context): List<Profile> = runCatching {
         val array = JSONArray(prefs(context).getString("profiles", "[]"))
         (0 until array.length()).map { i -> array.getJSONObject(i).let {
-            Profile(it.getString("name"), it.getString("keystoreId"), it.getString("alias"), it.optBoolean("v1", true), it.optBoolean("v2", true), it.optBoolean("v3", true))
+            Profile(it.getString("name"), it.getString("keystoreId"), it.getString("alias"), it.optBoolean("v1", true), it.optBoolean("v2", true), it.optBoolean("v3", true), it.optBoolean("v4", false))
         } }
     }.getOrDefault(emptyList())
 
@@ -116,7 +116,7 @@ object LocalRepository {
     }
 
     private fun KeystoreEntry.toJson() = JSONObject().put("id", id).put("name", name).put("aliases", JSONArray(aliases)).put("type", type)
-    private fun Profile.toJson() = JSONObject().put("name", name).put("keystoreId", keystoreId).put("alias", alias).put("v1", v1).put("v2", v2).put("v3", v3)
+    private fun Profile.toJson() = JSONObject().put("name", name).put("keystoreId", keystoreId).put("alias", alias).put("v1", v1).put("v2", v2).put("v3", v3).put("v4", v4)
     private fun HistoryEntry.toJson() = JSONObject().put("id", id).put("input", input).put("output", output).put("timestamp", timestamp).put("identity", identity).put("success", success).put("detail", detail)
 
     private fun secretKey(context: Context): SecretKey {
