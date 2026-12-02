@@ -27,10 +27,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -58,7 +61,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val prefs = getSharedPreferences("local_records", 0)
             var theme by remember { mutableStateOf(prefs.getString("theme", "dark") ?: "dark") }
-            SignerTheme(theme) { SignerApp(theme) { next -> theme = next; prefs.edit().putString("theme", next).apply() } }
+            var language by remember { mutableStateOf(prefs.getString("language", "ar") ?: "ar") }
+            CompositionLocalProvider(LocalEnglish provides (language == "en"), LocalLayoutDirection provides if (language == "en") LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                SignerTheme(theme) { SignerApp(theme, language, { next -> theme = next; prefs.edit().putString("theme", next).apply() }, { next -> language = next; prefs.edit().putString("language", next).apply() }) }
+            }
         }
     }
 }
@@ -66,6 +72,34 @@ class MainActivity : ComponentActivity() {
 private enum class Screen(val title: String) {
     HOME("الرئيسية"), INSTALLED("التطبيقات المثبتة"), KEYSTORES("مدير keystore"), PROFILES("ملفات التوقيع"),
     BATCH("توقيع جماعي"), HISTORY("السجل"), FILES("الملفات"), SETTINGS("الإعدادات"), ABOUT("حول التطبيق"), SUPPORT("الدعم")
+}
+
+private val LocalEnglish = compositionLocalOf { false }
+private val englishText = mapOf(
+    "الرئيسية" to "Home", "التطبيقات المثبتة" to "Installed apps", "مدير keystore" to "Keystore manager", "ملفات التوقيع" to "Signing profiles", "توقيع جماعي" to "Batch signing", "السجل" to "History", "الملفات" to "Files", "الإعدادات" to "Settings", "حول التطبيق" to "About", "الدعم" to "Support",
+    "توقيع محلي آمن" to "Private on-device signing", "التوقيع التلقائي أو keystore خاص بك مع تحقق حقيقي بعد العملية." to "Sign with the automatic identity or your own keystore, then verify the result.", "اختر APK" to "Choose APK", "وقّع الآن" to "Sign now", "طريقة التوقيع" to "Signing method", "تلقائي" to "Automatic", "Keystore خاص" to "My keystores", "إنشاء جديد" to "Create new", "استيراد ملف" to "Import keystore", "ملفات التوقيع المحفوظة" to "Saved signing profiles",
+    "مخططات التوقيع" to "Signature schemes", "تحقق من التوقيع" to "Verify signature", "التطبيقات" to "Apps", "ملفاتي" to "My files", "Keystores" to "Keystores", "الملفات الشخصية" to "Profiles", "توقيع جماعي" to "Batch", "تم التوقيع والتحقق بنجاح" to "Signed and verified", "تثبيت" to "Install", "مشاركة" to "Share", "إزالة" to "Remove", "ابحث باسم التطبيق أو الحزمة" to "Search apps or package name", "عرض تطبيقات النظام" to "Show system apps", "اختيار" to "Select", "دفعة" to "Add to batch", "Split" to "Split APK",
+    "إنشاء" to "Create", "استيراد" to "Import", "لا توجد ملفات keystore محفوظة بعد" to "No saved keystores yet", "أمان التخزين" to "Storage security", "إضافة ملفات" to "Add files", "مسح القائمة" to "Clear list", "وقّع المجموعة" to "Sign batch", "مشاركة النتائج الناجحة" to "Share successful files", "إعادة محاولة الملفات الفاشلة" to "Retry failed files", "حفظ الإعداد الحالي كملف توقيع" to "Save current settings as a profile", "تصدير CSV" to "Export CSV", "مسح السجل" to "Clear history", "اختيار مجلد" to "Choose folder", "المظهر" to "Appearance", "الوضع الداكن أو الفاتح أو حسب النظام" to "Dark, light, or follow system", "داكن" to "Dark", "فاتح" to "Light", "النظام" to "System", "تحديد مجلد إخراج إضافي" to "Choose an additional output folder",
+    "Auto Signer" to "Auto Signer", "استخدام الهوية والإعداد المحددين مع تأكيد الضغط" to "Use the selected signing identity after you tap Sign", "إعادة فحص الناتج" to "Recheck signed output", "الاهتزاز اللمسي" to "Haptic feedback", "إعادة تعيين الهوية التلقائية" to "Reset automatic identity", "إدارة keystores" to "Manage keystores", "سجل التوقيع" to "Signing history", "المطور والدعم" to "Developer and support", "مراسلة المطور" to "Contact developer", "موقع المطور" to "Developer website", "تيليجرام" to "Telegram", "الدعم الفني" to "Contact support", "حول التطبيق" to "About this app", "مركز الدعم" to "Support center", "إرسال بلاغ أو اقتراح" to "Report a problem or suggest a feature", "مشاركة التطبيق" to "Share this app",
+    "إنشاء Keystore PKCS12" to "Create PKCS12 keystore", "اسم keystore" to "Keystore name", "كلمة المرور (6 أحرف فأكثر)" to "Password (at least 6 characters)", "الاسم الشائع" to "Common name", "المؤسسة" to "Organization", "الدولة ISO" to "Country (ISO)", "إنشاء وحفظ" to "Create and save", "إلغاء" to "Cancel", "استيراد Keystore" to "Import keystore", "اسم الملف" to "Name", "كلمة مرور keystore" to "Keystore password", "تحقق وحفظ" to "Validate and save", "حفظ ملف توقيع" to "Save signing profile", "اسم الملف الشخصي" to "Profile name", "حفظ" to "Save", "تصدير keystore" to "Export keystore", "أدخل كلمة المرور للتحقق" to "Enter password to unlock and export", "متابعة" to "Continue", "إعادة تسمية keystore" to "Rename keystore", "الاسم الجديد" to "New name", "تأكيد الحذف" to "Confirm deletion", "حذف" to "Delete", "استخدم للتوقيع" to "Use for signing", "إعادة تسمية" to "Rename", "تصدير" to "Export", "تطبيق" to "Apply", "جارٍ التنفيذ" to "Working", "إلغاء بعد الملف الجاري" to "Cancel after current file",
+    "اللغة" to "Language", "العربية" to "Arabic", "الإصدار" to "Version", "الخصوصية" to "Privacy", "المطور" to "Developer", "الميزات" to "Features", "فارغ حالياً" to "Nothing here yet", "تفاصيل" to "Details", "APK Signer Pro" to "APK Signer Pro", "توقيع وإدارة محلية لملفات APK" to "On-device APK signing and management", "ملف APK غير صالح أو غير قابل للقراءة" to "Invalid or unreadable APK", "الملفات التي ستوقّع لاحقاً لن تكون قابلة كتحديث للملفات الموقعة بالهوية القديمة." to "Future APKs signed with a reset identity cannot update apps signed with the old identity."
+)
+
+@Composable
+private fun Text(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    letterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE
+) {
+    val english = LocalEnglish.current
+    val translated = if (english) englishText[text] ?: text else text
+    androidx.compose.material3.Text(text = translated, modifier = modifier, color = color, fontSize = fontSize, fontWeight = fontWeight,
+        letterSpacing = letterSpacing, lineHeight = lineHeight, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 private data class InstalledApp(val info: ApplicationInfo, val label: String, val version: String, val size: Long, val split: Boolean)
@@ -80,7 +114,7 @@ private fun SignerTheme(themeName: String, content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SignerApp(themeName: String, onThemeChange: (String) -> Unit) {
+private fun SignerApp(themeName: String, language: String, onThemeChange: (String) -> Unit, onLanguageChange: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -274,6 +308,7 @@ private fun SignerApp(themeName: String, onThemeChange: (String) -> Unit) {
                     item { OutlinedButton(onClick = { treePicker.launch(null) }) { Icon(Icons.Rounded.FolderOpen, null); Text("اختيار مجلد") } }
                 }
                 Screen.SETTINGS -> {
+                    item { Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(15.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("اللغة", color = Color.White); Text("Arabic / English", color = Color(0xFF9EA7BC), fontSize = 11.sp) }; TextButton(onClick = { onLanguageChange(if (language == "ar") "en" else "ar") }) { Text(if (language == "ar") "العربية" else "English") } } } }
                     item { Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(15.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("المظهر", color = Color.White); Text("الوضع الداكن أو الفاتح أو حسب النظام", color = Color(0xFF9EA7BC), fontSize = 11.sp) }; TextButton(onClick = { onThemeChange(when (themeName) { "dark" -> "light"; "light" -> "system"; else -> "dark" }) }) { Text(when (themeName) { "dark" -> "داكن"; "light" -> "فاتح"; else -> "النظام" }) } } } }
                     item { SettingSwitch("Auto Signer", "استخدام الهوية والإعداد المحددين مع تأكيد الضغط", autoSigner) { autoSigner = it; LocalRepository.setSetting(context, "auto_signer", it) } }
                     item { SettingSwitch("إعادة فحص الناتج", "محرك التوقيع يتحقق دائماً قبل إعلان النجاح؛ هذا يطلب فحصاً مستقلاً إضافياً", autoVerify) { autoVerify = it; LocalRepository.setSetting(context, "auto_verify", it) } }

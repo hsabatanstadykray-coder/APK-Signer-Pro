@@ -25,7 +25,7 @@ Open in Android Studio or run `gradle :app:assembleDebug`. GitHub Actions builds
 
 ## Remaining limitations
 
-- The UI currently ships in Arabic; complete English localization and RTL/LTR switching remain to be added.
+- Arabic and English static navigation/form labels are available with RTL/LTR switching. Dynamic operation messages and several longer descriptions still need full English localization.
 - V4 signatures are not emitted. Split APK sets cannot be repackaged or signed as a single installable file.
 - Split-set export, certificate expiry and full certificate-detail views, batch pause controls and duration reports, and advanced filename templates are not yet implemented.
 - Android's package installer may require the user to allow installs from this app. The app never installs without opening the system confirmation flow.
